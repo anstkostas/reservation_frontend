@@ -87,6 +87,7 @@
   "restaurantEditPhoneLabel": "Τηλέφωνο",
   "restaurantEditCapacityLabel": "Χωρητικότητα (τραπέζια)",
   "restaurantEditSaveButton": "Αποθήκευση αλλαγών",
+  "restaurantEditCancelButton": "Ακύρωση",
   "restaurantEditSuccess": "Το εστιατόριο ενημερώθηκε επιτυχώς.",
   "restaurantEditError": "Δεν ήταν δυνατή η ενημέρωση του εστιατορίου.",
   "validatorRestaurantNameTooShort": "Το όνομα πρέπει να έχει τουλάχιστον 4 χαρακτήρες",

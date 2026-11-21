@@ -32,6 +32,10 @@ const BACKEND_TO_FORM_FIELD: Partial<Record<string, keyof RestaurantEditFormValu
 
 interface Props {
   restaurant: RestaurantPrivate;
+  /** Called when the owner clicks Cancel. Cancel button is hidden when omitted. */
+  onCancel?: () => void;
+  /** Called after a successful save (e.g. to navigate away). */
+  onSaved?: () => void;
 }
 
 /**
@@ -42,7 +46,7 @@ interface Props {
  * - Validates via the localized Zod schema, then submits ALL fields (see spec §0) via the mutation.
  * - Shows a toast on success/failure; the cache invalidation lives in the mutation hook.
  */
-export function RestaurantEditForm({ restaurant }: Props) {
+export function RestaurantEditForm({ restaurant, onCancel, onSaved }: Props) {
   const { t } = useTranslation();
   const updateMutation = useUpdateRestaurantMutation();
 
@@ -77,6 +81,7 @@ export function RestaurantEditForm({ restaurant }: Props) {
           phone: res.data.phone,
           capacity: res.data.capacity,
         });
+        onSaved?.();
       } else {
         toast.error(res.message || t("restaurantEditError"));
       }
@@ -198,10 +203,17 @@ export function RestaurantEditForm({ restaurant }: Props) {
           )}
         />
 
-        <Button type="submit" disabled={updateMutation.isPending}>
-          {updateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {t("restaurantEditSaveButton")}
-        </Button>
+        <div className="flex gap-3">
+          <Button type="submit" disabled={updateMutation.isPending}>
+            {updateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {t("restaurantEditSaveButton")}
+          </Button>
+          {onCancel && (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              {t("restaurantEditCancelButton")}
+            </Button>
+          )}
+        </div>
       </form>
     </Form>
   );

@@ -87,6 +87,7 @@
   "restaurantEditPhoneLabel": "Phone",
   "restaurantEditCapacityLabel": "Capacity (tables)",
   "restaurantEditSaveButton": "Save changes",
+  "restaurantEditCancelButton": "Cancel",
   "restaurantEditSuccess": "Restaurant updated successfully.",
   "restaurantEditError": "Could not update the restaurant.",
   "validatorRestaurantNameTooShort": "Name must be at least 4 characters",

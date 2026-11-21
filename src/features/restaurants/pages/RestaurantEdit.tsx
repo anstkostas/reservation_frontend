@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { useOwnRestaurantQuery } from "@/features/restaurants/queries";
 import { RestaurantEditForm } from "@/features/restaurants/components/RestaurantEditForm";
 import { resolveErrorMessage } from "@/lib/apiError";
@@ -14,6 +15,8 @@ import type { ApiError } from "@/types/api";
  */
 export default function RestaurantEdit() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const goToDashboard = () => navigate("/owner/dashboard");
   const { data: restaurant, isLoading, error } = useOwnRestaurantQuery();
 
   if (isLoading)
@@ -40,7 +43,11 @@ export default function RestaurantEdit() {
         <h1 className="text-3xl font-bold tracking-tight">{t("restaurantEditTitle")}</h1>
         <p className="text-muted-foreground mt-1">{t("restaurantEditSubtitle")}</p>
       </div>
-      <RestaurantEditForm restaurant={restaurant} />
+      <RestaurantEditForm
+        restaurant={restaurant}
+        onCancel={goToDashboard}
+        onSaved={goToDashboard}
+      />
     </div>
   );
 }

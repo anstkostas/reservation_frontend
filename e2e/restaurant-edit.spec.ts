@@ -55,18 +55,34 @@ test.describe("Owner Restaurant Edit Flow", () => {
       await page.getByRole("button", { name: "Save changes" }).click();
       await expect(page.getByText("Restaurant updated successfully")).toBeVisible();
 
-      // Reload proves the write hit the DB, not just local React state
-      await page.reload();
+      // Save redirects to the dashboard; re-opening the form fetches fresh data from the DB
+      await page.waitForURL("**/owner/dashboard");
+      await page.goto("/my-restaurant");
       expect(await page.getByLabel("Name").inputValue()).toBe(uniqueName);
       expect(await page.getByLabel("Description (Greek)").inputValue()).toBe("Δοκιμή e2e");
     } finally {
       // Restore original values so shared DB state is clean for subsequent specs and re-runs
+      await page.goto("/my-restaurant");
       await page.getByLabel("Name").clear();
       await page.getByLabel("Name").fill(originalName);
       await page.getByLabel("Description (Greek)").clear();
       await page.getByLabel("Description (Greek)").fill(originalEl);
       await page.getByRole("button", { name: "Save changes" }).click();
       await expect(page.getByText("Restaurant updated successfully")).toBeVisible();
+      await page.waitForURL("**/owner/dashboard");
     }
+  });
+
+  test("cancel leaves the page without saving", async ({ page }) => {
+    await loginAsOwner(page);
+    await page.goto("/my-restaurant");
+
+    const originalName = await page.getByLabel("Name").inputValue();
+    await page.getByLabel("Name").fill(`Discarded ${Date.now()}`);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.waitForURL("**/owner/dashboard");
+
+    await page.goto("/my-restaurant");
+    expect(await page.getByLabel("Name").inputValue()).toBe(originalName);
   });
 });
