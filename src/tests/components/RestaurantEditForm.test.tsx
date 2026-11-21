@@ -4,9 +4,12 @@
  *
  * Covers: form pre-fills from the fixture restaurant; valid submit sends a nested payload with
  *   description.en and description.el; validation blocks submit when name is too short;
- *   empty EL description is valid and sent as "".
+ *   empty EL description is valid and sent as ""; Cancel button hidden when onCancel is omitted,
+ *   shown when passed, click calls onCancel without saving; onSaved called after a successful save
+ *   and not on an unsuccessful response or a rejected mutation.
  * Not yet covered: isPending=true disables the submit button and shows spinner.
- * Oracle: spec §3 Step B — expected payload structure and field labels from en.json.
+ * Oracle: spec §3 Step B — expected payload structure and field labels from en.json; props TSDoc
+ *   for onCancel ("Cancel button is hidden when omitted") and onSaved ("after a successful save").
  */
 
 import { render, screen, waitFor } from "@testing-library/react";
@@ -121,6 +124,71 @@ describe("RestaurantEditForm", () => {
           expect.objectContaining({ description: expect.objectContaining({ el: "" }) })
         )
       );
+    });
+  });
+
+  describe("cancel and exit", () => {
+    it("hides the Cancel button when onCancel is omitted", () => {
+      render(<RestaurantEditForm restaurant={createTestRestaurantPrivate()} />);
+
+      expect(screen.queryByRole("button", { name: /^cancel$/i })).not.toBeInTheDocument();
+    });
+
+    it("shows the Cancel button when onCancel is passed", () => {
+      render(<RestaurantEditForm restaurant={createTestRestaurantPrivate()} onCancel={vi.fn()} />);
+
+      expect(screen.getByRole("button", { name: /^cancel$/i })).toBeInTheDocument();
+    });
+
+    it("calls onCancel once and does not save when Cancel is clicked", async () => {
+      const onCancel = vi.fn();
+      const user = userEvent.setup();
+
+      render(<RestaurantEditForm restaurant={createTestRestaurantPrivate()} onCancel={onCancel} />);
+
+      await user.click(screen.getByRole("button", { name: /^cancel$/i }));
+
+      expect(onCancel).toHaveBeenCalledTimes(1);
+      expect(mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("calls onSaved once after a successful save", async () => {
+      const restaurant = createTestRestaurantPrivate();
+      mutateAsync.mockResolvedValueOnce({ success: true, data: restaurant });
+      const onSaved = vi.fn();
+      const user = userEvent.setup();
+
+      render(<RestaurantEditForm restaurant={restaurant} onSaved={onSaved} />);
+
+      await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    });
+
+    it("does not call onSaved when the response is unsuccessful", async () => {
+      mutateAsync.mockResolvedValueOnce({ success: false, message: "nope" });
+      const onSaved = vi.fn();
+      const user = userEvent.setup();
+
+      render(<RestaurantEditForm restaurant={createTestRestaurantPrivate()} onSaved={onSaved} />);
+
+      await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+      await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+      expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it("does not call onSaved when the mutation rejects", async () => {
+      mutateAsync.mockRejectedValueOnce({ message: "boom", statusCode: 500 });
+      const onSaved = vi.fn();
+      const user = userEvent.setup();
+
+      render(<RestaurantEditForm restaurant={createTestRestaurantPrivate()} onSaved={onSaved} />);
+
+      await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+      await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+      expect(onSaved).not.toHaveBeenCalled();
     });
   });
 });
