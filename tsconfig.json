@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
+    "types": ["vitest/globals"],
     "paths": {
       "@/*": ["./src/*"]
     },
