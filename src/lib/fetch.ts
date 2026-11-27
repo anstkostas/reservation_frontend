@@ -93,6 +93,8 @@ export async function apiFetch<T>(endpoint: string, { method = "GET", body, head
         // data becomes undefined → currentUser undefined → ProtectedRoute redirects to login.
         // resetQueries/invalidateQueries must NOT be called here: both trigger a refetch of
         // the active ["me"] observer, restarting this same 401 cycle indefinitely.
+        // TODO: the redirect above only holds on a cold start — mid-session, TanStack keeps the old ["me"]
+        // data on error, so currentUser stays set. See TODO.md Issues + skipped test in AuthProvider.test.tsx.
       }
       throw res;
     }
