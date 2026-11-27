@@ -19,7 +19,7 @@ import {
  * State Logic:
  * - `currentUser`: Derived from `useCurrentUserQuery` (`['me']` key).
  * - `login/signup`: On success, invalidates `['me']` to force a re-fetch of the user, ensuring the UI reflects the authenticated state.
- * - `logout`: On success, explicitly resets `['me']` to null and invalidates ALL other queries to clear sensitive data (e.g., user's reservations) from the cache.
+ * - `logout`: On success, resets `['me']` (its refetch fails without a session, so `currentUser` becomes undefined) and removes ALL other queries so sensitive data (e.g., the user's reservations) is cleared from the cache.
  *
  * @param {ReactNode} props.children - Child components to wrap.
  */
@@ -43,7 +43,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logoutMutation = useLogoutMutation({
     onSuccess: () => {
       queryClient.resetQueries({ queryKey: ["me"] });
-      queryClient.invalidateQueries(); // clear all other queries (e.g. user-specific fetched reservations)
+      // Remove (not just invalidate) every other query: invalidation keeps the previous user's data
+      // cached, so the next user to log in on this tab could briefly see it. ['me'] is excluded because
+      // its active observer is already handled by the reset above.
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "me" });
     },
   });
 
