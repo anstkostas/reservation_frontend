@@ -1,6 +1,17 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Role, RESERVATION_STATUSES } from "@/constants";
-import type { ApiError, Reservation, Restaurant, RestaurantPrivate, User } from "@/types/api";
+import type { ApiError, ApiResponse, Reservation, Restaurant, RestaurantPrivate, User } from "@/types/api";
+
+/**
+ * Wraps a payload in the standard success envelope every feature `api.ts` function resolves with.
+ * Used to build the resolved value of mocked api functions in hook tests.
+ *
+ * @param {T} data - The payload to place under `data`.
+ * @returns {ApiResponse<T>} `{ success: true, data }`.
+ */
+export function createSuccessResponse<T>(data: T): ApiResponse<T> {
+  return { success: true, data };
+}
 
 export function createTestUser(overrides: Partial<User> = {}): User {
   return {
