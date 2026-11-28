@@ -1,4 +1,5 @@
 import { normalizeApiError } from "./apiError";
+import { notifySessionExpired } from "./authEvents";
 import i18n from "./i18n";
 
 const BASE_URL = import.meta.env.VITE_API_URL;
@@ -89,12 +90,13 @@ export async function apiFetch<T>(endpoint: string, { method = "GET", body, head
         if (refreshed) {
           return apiFetch<T>(endpoint, { method, body, headers, auth, timeout, _isRetry: true });
         }
-        // Refresh failed — throw so useCurrentUserQuery enters error state (retry:false).
-        // data becomes undefined → currentUser undefined → ProtectedRoute redirects to login.
-        // resetQueries/invalidateQueries must NOT be called here: both trigger a refetch of
-        // the active ["me"] observer, restarting this same 401 cycle indefinitely.
-        // TODO: the redirect above only holds on a cold start — mid-session, TanStack keeps the old ["me"]
-        // data on error, so currentUser stays set. See TODO.md Issues + skipped test in AuthProvider.test.tsx.
+        // Refresh failed — the session is dead. Announce it; AuthProvider clears currentUser and
+        // ProtectedRoute redirects to /login. Waiting for ["me"] to error is not enough: mid-session,
+        // TanStack keeps the previous user as data on error, and a 401 on any other request never
+        // reaches ["me"] at all.
+        // No cache calls here (resetQueries/invalidateQueries/removeQueries): each refetches the
+        // active ["me"] observer, which 401s again and restarts this cycle indefinitely.
+        notifySessionExpired();
       }
       throw res;
     }

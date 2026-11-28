@@ -1,13 +1,14 @@
 /**
  * Unit tests for lib/fetch.ts — apiFetch wrapper.
- * Type: unit (globalThis.fetch stubbed, normalizeApiError mocked, i18n mocked).
+ * Type: unit (globalThis.fetch stubbed, normalizeApiError mocked, i18n mocked, authEvents mocked).
  * Covers: successful 2xx response returns parsed JSON; non-ok response throws normalized error;
  *   request timeout aborts and throws timeout message;
  *   401 on non-auth endpoint retries after successful refresh;
  *   401 on non-auth endpoint throws after failed refresh;
  *   401 on auth endpoints skips refresh and throws immediately;
  *   _isRetry flag skips refresh and throws immediately;
- *   auth:false sends same-origin credentials; default sends include credentials.
+ *   auth:false sends same-origin credentials; default sends include credentials;
+ *   failed refresh notifies session expired once; successful refresh and auth-endpoint 401s do not notify.
  * Not yet covered: auth:false + 401 skips refresh and throws (the `&& auth` guard short-circuit);
  *   concurrent 401s share one refresh call (refreshPromise dedup);
  *   POST body is JSON-stringified correctly; custom headers are merged;
@@ -20,10 +21,14 @@ import { vi } from "vitest";
 import type { FetchOptions } from "@/lib/fetch";
 import type { ApiError } from "@/types/api";
 import { normalizeApiError } from "@/lib/apiError";
+import { notifySessionExpired } from "@/lib/authEvents";
 
 vi.mock("@/lib/i18n", () => ({ default: { language: "en" } }));
 vi.mock("@/lib/apiError", () => ({
   normalizeApiError: vi.fn(),
+}));
+vi.mock("@/lib/authEvents", () => ({
+  notifySessionExpired: vi.fn(),
 }));
 
 const BASE_URL = "http://localhost:3000/api";
@@ -176,5 +181,45 @@ describe("apiFetch", () => {
         expect.objectContaining({ credentials: "same-origin" })
       );
     });
+  });
+
+  describe("session expiry notification", () => {
+    it("notifies session expired once when the token refresh fails", async () => {
+      mockFetch
+        .mockResolvedValueOnce(mockResponse(401, {}))  // initial → 401
+        .mockResolvedValueOnce(mockResponse(401, {})); // /auth/refresh → non-ok
+      vi.mocked(normalizeApiError).mockResolvedValueOnce({ message: "Unauthorized" });
+
+      await expect(apiFetch("/restaurants")).rejects.toBeDefined();
+
+      // DATA_FLOW.md §Initial load vs. subsequent updates: refresh failure → notifySessionExpired()
+      expect(vi.mocked(notifySessionExpired)).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not notify when the token refresh succeeds", async () => {
+      mockFetch
+        .mockResolvedValueOnce(mockResponse(401, {}))  // initial → 401
+        .mockResolvedValueOnce(mockResponse(200, {}))  // /auth/refresh → ok
+        .mockResolvedValueOnce(mockResponse(200, {})); // retry → success
+
+      await apiFetch("/restaurants");
+
+      // DATA_FLOW.md §Request lifecycle: refresh success retries — the session is alive
+      expect(vi.mocked(notifySessionExpired)).not.toHaveBeenCalled();
+    });
+
+    it.each(["/auth/login", "/auth/signup", "/auth/refresh", "/auth/logout"])(
+      "does not notify on a 401 from auth endpoint %s",
+      async (endpoint) => {
+        mockFetch.mockResolvedValueOnce(mockResponse(401, {}));
+        vi.mocked(normalizeApiError).mockResolvedValueOnce({ message: "Unauthorized" });
+
+        await expect(apiFetch(endpoint)).rejects.toBeDefined();
+
+        // DATA_FLOW.md §Request lifecycle: only non-auth 401s refresh, so there is no failed refresh
+        // (a wrong-password login must not be treated as an expired session)
+        expect(vi.mocked(notifySessionExpired)).not.toHaveBeenCalled();
+      }
+    );
   });
 });

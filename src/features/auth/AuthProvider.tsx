@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { onSessionExpired } from "@/lib/authEvents";
 import { AuthContext } from "./AuthContext";
 import type { AuthContextValue } from "./AuthContext";
 import {
@@ -17,8 +19,9 @@ import {
  * - Connects React Query mutations with the global QueryClient to manage cache invalidation.
  *
  * State Logic:
- * - `currentUser`: Derived from `useCurrentUserQuery` (`['me']` key).
- * - `login/signup`: On success, invalidates `['me']` to force a re-fetch of the user, ensuring the UI reflects the authenticated state.
+ * - `currentUser`: Derived from `useCurrentUserQuery` (`['me']` key), masked to `undefined` once the session expires.
+ * - Session expiry: `apiFetch` raises `onSessionExpired` when a token refresh fails; the `isSessionExpired` flag hides the stale cached user so `ProtectedRoute` redirects to login.
+ * - `login/signup`: On success, re-fetches `['me']` and only then clears `isSessionExpired`, ensuring the UI reflects the authenticated state.
  * - `logout`: On success, resets `['me']` (its refetch fails without a session, so `currentUser` becomes undefined) and removes ALL other queries so sensitive data (e.g., the user's reservations) is cleared from the cache.
  *
  * @param {ReactNode} props.children - Child components to wrap.
@@ -26,19 +29,25 @@ import {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
 
-  const { data: currentUser, isLoading: isLoadingUser } = useCurrentUserQuery();
+  const [isSessionExpired, setIsSessionExpired] = useState(false);
 
-  const loginMutation = useLoginMutation({
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["me"] });
-    },
-  });
+  // A local flag rather than a cache call: setQueryData(['me'], undefined) is a no-op in TanStack v5,
+  // and resetting/removing ['me'] refetches it, which 401s again and loops (see lib/fetch.ts).
+  useEffect(() => onSessionExpired(() => setIsSessionExpired(true)), []);
 
-  const signupMutation = useSignupMutation({
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["me"] });
-    },
-  });
+  const { data: cachedUser, isLoading: isLoadingUser } = useCurrentUserQuery();
+  const currentUser = isSessionExpired ? undefined : cachedUser;
+
+  // Await the ['me'] refetch BEFORE clearing the flag — clearing first would briefly expose the
+  // previous session's cached user (LoginPage would redirect using the wrong role).
+  const refreshUserAfterAuth = async (): Promise<void> => {
+    await queryClient.invalidateQueries({ queryKey: ["me"] });
+    setIsSessionExpired(false);
+  };
+
+  const loginMutation = useLoginMutation({ onSuccess: refreshUserAfterAuth });
+
+  const signupMutation = useSignupMutation({ onSuccess: refreshUserAfterAuth });
 
   const logoutMutation = useLogoutMutation({
     onSuccess: () => {

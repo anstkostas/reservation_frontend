@@ -7,8 +7,9 @@
  * rejects without refetching ['me']; isLoggingIn while pending (regression-guard); signup success
  * refetches ['me'] → currentUser updates; logout success resets ['me'] → currentUser undefined; logout
  * wipes the previous user's other cached data; logout failure rejects and keeps the user signed in;
- * isLoggingOut while pending (regression-guard); mid-session ['me'] refetch failure clears currentUser
- * (skip: discrepancy).
+ * isLoggingOut while pending (regression-guard); session expiry (notifySessionExpired) clears
+ * currentUser without refetching ['me']; re-login after expiry never exposes the expired user while
+ * ['me'] refetches.
  * Not yet covered: signup failure (same "no refetch on error" wiring as login).
  * Possible expansions: AuthContext value exposes exactly the 7 documented fields.
  */
@@ -20,6 +21,7 @@ import { login, logout, me, signup, type SignupApiPayload } from "@/features/aut
 import type { AuthContextValue } from "@/features/auth/AuthContext";
 import { AuthProvider } from "@/features/auth/AuthProvider";
 import { useAuth } from "@/features/auth/useAuth";
+import { notifySessionExpired } from "@/lib/authEvents";
 import type { LoginFormValues } from "@/features/auth/schemas";
 import { Role } from "@/constants";
 import type { ApiError, ApiResponse, Reservation, User } from "@/types/api";
@@ -258,20 +260,41 @@ describe("AuthProvider — logout", () => {
 });
 
 describe("AuthProvider — session expiry", () => {
-  // DISCREPANCY: the lib/fetch.ts refresh-failure comment says a failed ['me'] request leaves
-  // currentUser undefined so ProtectedRoute redirects. Only true on a cold start: on a mid-session
-  // refetch, TanStack keeps the previous data when the query errors, so currentUser stays set.
-  // Confirmed failing 2026-11-27 (status reaches "error", data still the user). See TODO Issues.
-  it.skip("clears currentUser when the ['me'] refetch fails after a failed token refresh", async () => {
+  it("clears currentUser when the session expires, without refetching ['me']", async () => {
     const { result } = await renderSignedIn(createTestUser());
-    // apiFetch throws a normalized ApiError when the refresh fails (lib/fetch.ts 401 path)
-    mockMe.mockRejectedValue(unauthenticated);
 
-    await act(() => queryClient.refetchQueries({ queryKey: ["me"] }));
+    // lib/fetch.ts refresh-failure path: "Announce it; AuthProvider clears currentUser"
+    act(() => notifySessionExpired());
 
-    // lib/fetch.ts refresh-failure comment: "useCurrentUserQuery enters error state … data becomes
-    // undefined → currentUser undefined → ProtectedRoute redirects to login"
-    await waitFor(() => expect(queryClient.getQueryState(["me"])?.status).toBe("error"));
     expect(result.current.currentUser).toBeUndefined();
+    // lib/fetch.ts: a ['me'] refetch here 401s again and restarts the cycle — must not happen
+    expect(mockMe).toHaveBeenCalledTimes(1);
+  });
+
+  it("never exposes the expired session's user while logging in again", async () => {
+    const expiredUser = createTestUser({ id: "user-expired", email: "old@example.com" });
+    const newUser = createTestUser({ id: "user-new", email: "new@example.com" });
+    const { result } = await renderSignedIn(expiredUser);
+    act(() => notifySessionExpired());
+
+    const pendingMe = createDeferred<ApiResponse<User>>();
+    mockLogin.mockResolvedValue(createSuccessResponse(newUser));
+    mockMe.mockReturnValue(pendingMe.promise);
+
+    let loginPromise: Promise<ApiResponse<User>> = Promise.resolve(createSuccessResponse(newUser));
+    act(() => {
+      loginPromise = result.current.loginAsync(credentials);
+    });
+
+    // AuthProvider JSDoc: re-fetches ['me'] and only then clears isSessionExpired — while the
+    // refetch is in flight the old cached user must stay hidden
+    await waitFor(() => expect(mockMe).toHaveBeenCalledTimes(2));
+    expect(result.current.currentUser).toBeUndefined();
+
+    await act(async () => {
+      pendingMe.resolve(createSuccessResponse(newUser));
+      await loginPromise;
+    });
+    expect(result.current.currentUser).toEqual(newUser);
   });
 });
