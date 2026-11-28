@@ -9,7 +9,7 @@
  * wipes the previous user's other cached data; logout failure rejects and keeps the user signed in;
  * isLoggingOut while pending (regression-guard); session expiry (notifySessionExpired) clears
  * currentUser without refetching ['me']; re-login after expiry never exposes the expired user while
- * ['me'] refetches.
+ * ['me'] refetches; re-login after expiry wipes the expired session's other cached data.
  * Not yet covered: signup failure (same "no refetch on error" wiring as login).
  * Possible expansions: AuthContext value exposes exactly the 7 documented fields.
  */
@@ -295,6 +295,25 @@ describe("AuthProvider — session expiry", () => {
       pendingMe.resolve(createSuccessResponse(newUser));
       await loginPromise;
     });
+    expect(result.current.currentUser).toEqual(newUser);
+  });
+
+  it("wipes data cached by the expired session when the next user logs in", async () => {
+    const newUser = createTestUser({ id: "user-new", email: "new@example.com" });
+    const { result } = await renderSignedIn(createTestUser({ id: "user-expired" }));
+    queryClient.setQueryData<ApiResponse<Reservation[]>>(
+      ["my-reservations"],
+      createSuccessResponse([createTestReservation()])
+    );
+    act(() => notifySessionExpired());
+    mockLogin.mockResolvedValue(createSuccessResponse(newUser));
+    mockMe.mockResolvedValue(createSuccessResponse(newUser));
+
+    await act(() => result.current.loginAsync(credentials));
+
+    // DATA_FLOW.md §Initial load (Login / signup row): non-['me'] queries are removed — keys are not
+    // user-scoped, so the expired session's reservations must not reach the next user
+    expect(queryClient.getQueryData(["my-reservations"])).toBeUndefined();
     expect(result.current.currentUser).toEqual(newUser);
   });
 });

@@ -21,7 +21,7 @@ import {
  * State Logic:
  * - `currentUser`: Derived from `useCurrentUserQuery` (`['me']` key), masked to `undefined` once the session expires.
  * - Session expiry: `apiFetch` raises `onSessionExpired` when a token refresh fails; the `isSessionExpired` flag hides the stale cached user so `ProtectedRoute` redirects to login.
- * - `login/signup`: On success, re-fetches `['me']` and only then clears `isSessionExpired`, ensuring the UI reflects the authenticated state.
+ * - `login/signup`: On success, removes all non-`['me']` queries (an expired session may have left another user's data cached), re-fetches `['me']`, and only then clears `isSessionExpired`, ensuring the UI reflects the authenticated state.
  * - `logout`: On success, resets `['me']` (its refetch fails without a session, so `currentUser` becomes undefined) and removes ALL other queries so sensitive data (e.g., the user's reservations) is cleared from the cache.
  *
  * @param {ReactNode} props.children - Child components to wrap.
@@ -41,6 +41,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Await the ['me'] refetch BEFORE clearing the flag — clearing first would briefly expose the
   // previous session's cached user (LoginPage would redirect using the wrong role).
   const refreshUserAfterAuth = async (): Promise<void> => {
+    // Query keys are not user-scoped (e.g. ['my-reservations']), so data cached by an expired session
+    // would flash for the next user. Safe to remove here: protected pages are unmounted on /login.
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "me" });
     await queryClient.invalidateQueries({ queryKey: ["me"] });
     setIsSessionExpired(false);
   };
