@@ -18,5 +18,5 @@ export async function loginAsOwner(page: Page): Promise<void> {
   await page.getByLabel("Email").fill(OWNER_EMAIL);
   await page.getByLabel("Password").fill(OWNER_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/owner-dashboard");
+  await page.waitForURL("**/owner/dashboard");
 }

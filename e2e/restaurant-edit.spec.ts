@@ -2,7 +2,7 @@
  * e2e tests for the owner restaurant-edit flow.
  * Type: e2e (Playwright, seeded test DB, backend must be running on the test env).
  *
- * Covers: navbar dropdown → /my-restaurant entry point is wired and owner-gated;
+ * Covers: navbar dropdown → /owner/my-restaurant entry point is wired and owner-gated;
  *   GET /restaurants/me populates form fields (auth cookie sent, private DTO mapped to inputs);
  *   PUT /restaurants/me persists changes through the full stack (value survives reload).
  * Not yet covered: form validation errors (covered by the RestaurantEditForm component test).
@@ -18,7 +18,7 @@ test.describe("Owner Restaurant Edit Flow", () => {
     await page.context().clearCookies();
   });
 
-  test("entry point: navbar dropdown navigates to /my-restaurant and form is pre-filled", async ({
+  test("entry point: navbar dropdown navigates to /owner/my-restaurant and form is pre-filled", async ({
     page,
   }) => {
     await loginAsOwner(page);
@@ -26,7 +26,7 @@ test.describe("Owner Restaurant Edit Flow", () => {
     // Open the account dropdown and navigate via the "My restaurant" item
     await page.getByRole("button", { name: "User menu" }).click();
     await page.getByRole("menuitem", { name: /My restaurant/i }).click();
-    await page.waitForURL("**/my-restaurant");
+    await page.waitForURL("**/owner/my-restaurant");
 
     await expect(page.getByRole("heading", { name: "Edit restaurant" })).toBeVisible();
 
@@ -38,7 +38,7 @@ test.describe("Owner Restaurant Edit Flow", () => {
 
   test("edit persists across reload — PUT /restaurants/me contract test", async ({ page }) => {
     await loginAsOwner(page);
-    await page.goto("/my-restaurant");
+    await page.goto("/owner/my-restaurant");
 
     // Capture originals before mutating — required for the restore step below
     const originalName = await page.getByLabel("Name").inputValue();
@@ -50,19 +50,19 @@ test.describe("Owner Restaurant Edit Flow", () => {
       await page.getByLabel("Name").clear();
       await page.getByLabel("Name").fill(uniqueName);
       await page.getByLabel("Description (Greek)").clear();
-      await page.getByLabel("Description (Greek)").fill("Δοκιμή e2e");
+      await page.getByLabel("Description (Greek)").fill("Δοκιμαστική περιγραφή");
 
       await page.getByRole("button", { name: "Save changes" }).click();
       await expect(page.getByText("Restaurant updated successfully")).toBeVisible();
 
       // Save redirects to the dashboard; re-opening the form fetches fresh data from the DB
       await page.waitForURL("**/owner/dashboard");
-      await page.goto("/my-restaurant");
+      await page.goto("/owner/my-restaurant");
       expect(await page.getByLabel("Name").inputValue()).toBe(uniqueName);
-      expect(await page.getByLabel("Description (Greek)").inputValue()).toBe("Δοκιμή e2e");
+      expect(await page.getByLabel("Description (Greek)").inputValue()).toBe("Δοκιμαστική περιγραφή");
     } finally {
       // Restore original values so shared DB state is clean for subsequent specs and re-runs
-      await page.goto("/my-restaurant");
+      await page.goto("/owner/my-restaurant");
       await page.getByLabel("Name").clear();
       await page.getByLabel("Name").fill(originalName);
       await page.getByLabel("Description (Greek)").clear();
@@ -75,14 +75,14 @@ test.describe("Owner Restaurant Edit Flow", () => {
 
   test("cancel leaves the page without saving", async ({ page }) => {
     await loginAsOwner(page);
-    await page.goto("/my-restaurant");
+    await page.goto("/owner/my-restaurant");
 
     const originalName = await page.getByLabel("Name").inputValue();
     await page.getByLabel("Name").fill(`Discarded ${Date.now()}`);
     await page.getByRole("button", { name: "Cancel" }).click();
     await page.waitForURL("**/owner/dashboard");
 
-    await page.goto("/my-restaurant");
+    await page.goto("/owner/my-restaurant");
     expect(await page.getByLabel("Name").inputValue()).toBe(originalName);
   });
 });

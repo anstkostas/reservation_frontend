@@ -2,7 +2,7 @@
  * e2e tests for the authentication flow.
  * Type: e2e (Playwright, seeded test DB, backend must be running on the test env).
  *
- * Covers: customer login redirects to /my-reservations; owner login redirects to /owner-dashboard;
+ * Covers: customer login redirects to /my-reservations; owner login redirects to /owner/dashboard;
  *   logout clears session and redirects to home, then blocks access to protected routes;
  *   unauthenticated direct navigation to /my-reservations redirects to /login;
  *   failed login (wrong password) keeps user on /login.
@@ -59,9 +59,9 @@ test.describe("Auth Flow", () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test("successful owner login redirects to /owner-dashboard", async ({ page }) => {
+  test("successful owner login redirects to /owner/dashboard", async ({ page }) => {
     await loginAsOwner(page);
 
-    await expect(page).toHaveURL(/\/owner-dashboard$/);
+    await expect(page).toHaveURL(/\/owner\/dashboard$/);
   });
 });
