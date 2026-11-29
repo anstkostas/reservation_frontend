@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { ReservationView } from "@/constants";
+import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
 import { useMyReservationsQuery } from "@/features/reservations/queries";
 import { ReservationCard } from "@/features/reservations/components/ReservationCard";
 import { ReservationDetailModal } from "@/features/reservations/components/ReservationDetailModal";
@@ -14,14 +16,17 @@ import { resolveErrorMessage } from "@/lib/apiError";
  * Customer "My Reservations" Page.
  *
  * Logic:
- * - Fetches logged-in user's entire reservation history.
- * - Tabbed Interface: Separates 'Upcoming' vs 'History' (past, canceled).
+ * - One infinite query per tab, both started on mount so both tab counts are correct immediately.
+ *   The server filters and sorts each tab: Upcoming = active (soonest first), History = everything else
+ *   (newest first). Tab counts come from `total`, not from the number of loaded rows.
+ * - Each tab loads further pages as its `InfiniteScrollControls` sentinel scrolls into view.
  * - Interaction: Clicking a card opens `ReservationDetailModal`.
  * - Empty States: Displays specific messaging/actions (e.g., "Book a Table") when lists are empty.
  */
 export default function ReservationHistory() {
   const { t } = useTranslation();
-  const { data: reservations, isLoading, error } = useMyReservationsQuery();
+  const upcomingQuery = useMyReservationsQuery(ReservationView.Upcoming);
+  const historyQuery = useMyReservationsQuery(ReservationView.History);
   const [selectedReservation, setSelectedReservation] = useState<Reservation | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -30,27 +35,27 @@ export default function ReservationHistory() {
     setIsModalOpen(true);
   };
 
-  if (isLoading) {
+  if (upcomingQuery.isLoading || historyQuery.isLoading) {
     return (
       <div className="p-8 text-center text-muted-foreground">{t("reservationHistoryLoading")}</div>
     );
   }
 
-  if (error) {
+  // Only a first-page failure replaces the page; a failed *next* page keeps the loaded cards (footer retry).
+  const upcomingError = upcomingQuery.isFetchNextPageError ? null : upcomingQuery.error;
+  const historyError = historyQuery.isFetchNextPageError ? null : historyQuery.error;
+  const loadError = upcomingError ?? historyError;
+
+  if (loadError) {
     return (
       <div className="p-8 text-center text-red-500">
-        {t("reservationsLoadError", { message: resolveErrorMessage(t, error) })}
+        {t("reservationsLoadError", { message: resolveErrorMessage(t, loadError) })}
       </div>
     );
   }
 
-  // Sort upcoming by date ASC (soonest first), history by date DESC (most recent first)
-  const upcoming = (reservations?.filter((r) => r.status === "active") ?? []).toSorted(
-    (a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
-  );
-  const history = (reservations?.filter((r) => r.status !== "active") ?? []).toSorted(
-    (a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime()
-  );
+  const upcoming = upcomingQuery.data?.items ?? [];
+  const history = historyQuery.data?.items ?? [];
 
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8">
@@ -71,11 +76,11 @@ export default function ReservationHistory() {
         <TabsList className="grid w-full max-w-100 grid-cols-2 mb-8">
           <TabsTrigger value="upcoming" className="cursor-pointer">
             <CalendarDays className="mr-2 h-4 w-4" />
-            {t("reservationHistoryTabUpcoming", { count: upcoming.length })}
+            {t("reservationHistoryTabUpcoming", { count: upcomingQuery.data?.total ?? 0 })}
           </TabsTrigger>
           <TabsTrigger value="history" className="cursor-pointer">
             <History className="mr-2 h-4 w-4" />
-            {t("reservationHistoryTabHistory", { count: history.length })}
+            {t("reservationHistoryTabHistory", { count: historyQuery.data?.total ?? 0 })}
           </TabsTrigger>
         </TabsList>
 
@@ -83,11 +88,19 @@ export default function ReservationHistory() {
           {upcoming.length === 0 ? (
             <EmptyState />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {upcoming.map((r) => (
-                <ReservationCard key={r.id} reservation={r} onClick={handleCardClick} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {upcoming.map((r) => (
+                  <ReservationCard key={r.id} reservation={r} onClick={handleCardClick} />
+                ))}
+              </div>
+              <InfiniteScrollControls
+                hasNextPage={upcomingQuery.hasNextPage}
+                isFetchingNextPage={upcomingQuery.isFetchingNextPage}
+                isFetchNextPageError={upcomingQuery.isFetchNextPageError}
+                fetchNextPage={upcomingQuery.fetchNextPage}
+              />
+            </>
           )}
         </TabsContent>
 
@@ -97,19 +110,28 @@ export default function ReservationHistory() {
               <p className="text-muted-foreground">{t("reservationHistoryEmptyPastDetail")}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {history.map((r) => (
-                <ReservationCard key={r.id} reservation={r} onClick={handleCardClick} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {history.map((r) => (
+                  <ReservationCard key={r.id} reservation={r} onClick={handleCardClick} />
+                ))}
+              </div>
+              <InfiniteScrollControls
+                hasNextPage={historyQuery.hasNextPage}
+                isFetchingNextPage={historyQuery.isFetchingNextPage}
+                isFetchNextPageError={historyQuery.isFetchNextPageError}
+                fetchNextPage={historyQuery.fetchNextPage}
+              />
+            </>
           )}
         </TabsContent>
       </Tabs>
 
       <ReservationDetailModal
         reservation={
+          // Look in both tabs: a canceled reservation moves from Upcoming to History after the refetch.
           selectedReservation
-            ? (reservations?.find((r) => r.id === selectedReservation.id) ?? selectedReservation)
+            ? ([...upcoming, ...history].find((r) => r.id === selectedReservation.id) ?? selectedReservation)
             : null
         }
         open={isModalOpen}

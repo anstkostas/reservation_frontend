@@ -1,5 +1,7 @@
+import type { ReservationView } from "@/constants";
 import { apiFetch } from "@/lib/fetch";
-import type { ApiResponse, Reservation, ReservationStatus } from "@/types/api";
+import { toQueryString } from "@/lib/queryString";
+import type { ApiResponse, PaginatedResponse, Reservation, ReservationStatus } from "@/types/api";
 
 /** Payload for creating a new reservation. */
 interface CreateReservationPayload {
@@ -13,17 +15,36 @@ interface UpdateReservationPayload {
   people?: number;
 }
 
+/** Params for one page of the customer's reservations. Omit `cursor` for the first page. */
+export interface GetMyReservationsParams {
+  view: ReservationView;
+  cursor?: string;
+  limit: number;
+}
+
+/** Params for one page of the owner's reservations. `search` is optional; omit `cursor` for the first page. */
+export interface GetOwnerReservationsParams {
+  view: ReservationView;
+  search?: string;
+  cursor?: string;
+  limit: number;
+}
+
 /**
- * Fetches the authenticated customer's reservation history.
+ * Fetches one page of the authenticated customer's reservations for one tab.
  *
  * Logic:
  * - Secure endpoint (requires cookie).
- * - Returns all active, completed, and canceled reservations for the user.
+ * - The server filters by `view` (upcoming = active, soonest first; history = non-active, newest first).
+ * - Cursor-paginated: pass the previous page's `meta.nextCursor` as `cursor` (opaque — never parsed here).
  *
- * @returns {Promise<ApiResponse<Reservation[]>>} List of reservations.
+ * @param {GetMyReservationsParams} params - Tab, cursor (omit for the first page) and page size.
+ * @returns {Promise<PaginatedResponse<Reservation>>} One page of reservations plus pagination meta.
  */
-export function getMyReservations(): Promise<ApiResponse<Reservation[]>> {
-  return apiFetch<ApiResponse<Reservation[]>>("/reservations/my-reservations");
+export function getMyReservations({ view, cursor, limit }: GetMyReservationsParams): Promise<PaginatedResponse<Reservation>> {
+  return apiFetch<PaginatedResponse<Reservation>>(
+    `/reservations/my-reservations${toQueryString({ view, cursor, limit })}`
+  );
 }
 
 /**
@@ -79,16 +100,26 @@ export function createReservation(restaurantId: string, data: CreateReservationP
 }
 
 /**
- * Fetches all reservations for the owner's restaurant.
+ * Fetches one page of reservations for the owner's restaurant for one tab.
  *
  * Logic:
- * - Owner-only endpoint.
- * - Used in the Owner Dashboard.
+ * - Owner-only endpoint. Used in the Owner Dashboard.
+ * - The server filters by `view` and by `search` (every word must match the customer's
+ *   first name, last name or email) and sorts — the client never filters or sorts.
+ * - Cursor-paginated: pass the previous page's `meta.nextCursor` as `cursor` (opaque — never parsed here).
  *
- * @returns {Promise<ApiResponse<Reservation[]>>} List of reservations.
+ * @param {GetOwnerReservationsParams} params - Tab, optional search, cursor (omit for the first page) and page size.
+ * @returns {Promise<PaginatedResponse<Reservation>>} One page of reservations plus pagination meta.
  */
-export function getOwnerReservations(): Promise<ApiResponse<Reservation[]>> {
-  return apiFetch<ApiResponse<Reservation[]>>("/reservations/owner-reservations");
+export function getOwnerReservations({
+  view,
+  search,
+  cursor,
+  limit,
+}: GetOwnerReservationsParams): Promise<PaginatedResponse<Reservation>> {
+  return apiFetch<PaginatedResponse<Reservation>>(
+    `/reservations/owner-reservations${toQueryString({ view, search, cursor, limit })}`
+  );
 }
 
 /**

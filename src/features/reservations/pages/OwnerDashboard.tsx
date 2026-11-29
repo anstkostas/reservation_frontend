@@ -2,33 +2,42 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Search, CalendarDays, History } from "lucide-react";
 import { toast } from "sonner";
+import type { UseInfiniteQueryResult } from "@tanstack/react-query";
+import { ReservationView } from "@/constants";
+import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
+import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useOwnerReservationsQuery, useResolveReservationMutation } from "@/features/reservations/queries";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OwnerTableViewMobile } from "@/features/reservations/components/OwnerTableViewMobile";
 import { OwnerTableViewTabletDesktop } from "@/features/reservations/components/OwnerTableViewTabletDesktop";
-import type { ApiError, Reservation, ReservationStatus } from "@/types/api";
+import type { ApiError, PagedList, Reservation, ReservationStatus } from "@/types/api";
 import { resolveErrorMessage } from "@/lib/apiError";
+
+/** Owner search waits this long after the last keystroke before querying the server. */
+const SEARCH_DEBOUNCE_MS = 300;
 
 /**
  * Main Dashboard for Restaurant Owners.
  *
  * Logic:
- * - Data Fetching: Fetches ALL reservations for the owners restaurant.
- * - Client-Side Filtering:
- *   - Search: Filters by customer name/email.
- *   - Tabs: Splits data into 'Active' (upcoming) and 'History' (completed/no-show).
- * - Sorting:
- *   - Active: Ascending by date (soonest first).
- *   - History: Descending by date (most recent first).
+ * - Data Fetching: one infinite query per tab — 'Active' (status active, soonest first) and 'History'
+ *   (completed/no-show/canceled, newest first). The server filters, sorts and searches; the page does neither.
+ * - Search: the trimmed input is debounced, then sent as `search` to both tabs (every word must match the
+ *   customer's first name, last name or email). Previous rows stay visible while a new search loads.
+ * - Tab counts come from each query's `total`, not from the number of loaded rows.
  * - Actions: Allows marking reservations as 'completed' or 'no-show'.
  */
 export default function OwnerDashboard() {
   const { t } = useTranslation();
-  const { data: reservations, isLoading, error } = useOwnerReservationsQuery();
-  const resolveMutation = useResolveReservationMutation();
   const [searchTerm, setSearchTerm] = useState("");
+  const debouncedSearch = useDebouncedValue(searchTerm.trim(), SEARCH_DEBOUNCE_MS);
+  // Blank search → undefined, so the param is left out of the request.
+  const search = debouncedSearch || undefined;
+  const activeQuery = useOwnerReservationsQuery({ view: ReservationView.Upcoming, search });
+  const historyQuery = useOwnerReservationsQuery({ view: ReservationView.History, search });
+  const resolveMutation = useResolveReservationMutation();
 
   const handleResolve = (id: string, status: ReservationStatus) => {
     toast.promise(resolveMutation.mutateAsync({ id, status }), {
@@ -38,28 +47,12 @@ export default function OwnerDashboard() {
     });
   };
 
-  const filteredReservations: Reservation[] =
-    reservations?.filter((reservation) => {
-      const searchLower = searchTerm.toLowerCase();
-      const customerName =
-        `${reservation.customer?.firstname ?? ""} ${reservation.customer?.lastname ?? ""}`.toLowerCase();
-      const customerEmail = reservation.customer?.email?.toLowerCase() ?? "";
-      return customerName.includes(searchLower) || customerEmail.includes(searchLower);
-    }) ?? [];
-
-  // Sort: Active by date ASC (soonest), History by date DESC (recent)
-  const activeReservations = filteredReservations
-    .filter((r) => r.status === "active")
-    .toSorted((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
-  const historyReservations = filteredReservations
-    .filter((r) => r.status !== "active")
-    .toSorted((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime());
-
   function canUpdate(scheduledAt: string): boolean {
     return new Date(scheduledAt) <= new Date();
   }
 
-  function renderTable(tableReservations: Reservation[], showActions: boolean) {
+  function renderTable(query: UseInfiniteQueryResult<PagedList<Reservation>, ApiError>, showActions: boolean) {
+    const tableReservations = query.data?.items ?? [];
     return (
       <>
         <div className="hidden md:block rounded-md border">
@@ -81,11 +74,18 @@ export default function OwnerDashboard() {
             showActions={showActions}
           />
         </div>
+
+        <InfiniteScrollControls
+          hasNextPage={query.hasNextPage}
+          isFetchingNextPage={query.isFetchingNextPage}
+          isFetchNextPageError={query.isFetchNextPageError}
+          fetchNextPage={query.fetchNextPage}
+        />
       </>
     );
   }
 
-  if (isLoading) {
+  if (activeQuery.isLoading || historyQuery.isLoading) {
     return (
       <div className="container mx-auto p-6 flex justify-center items-center h-[50vh]">
         <div className="animate-pulse text-muted-foreground">{t("ownerDashboardLoading")}</div>
@@ -93,10 +93,15 @@ export default function OwnerDashboard() {
     );
   }
 
-  if (error) {
+  // Only a first-page failure replaces the page; a failed *next* page keeps the loaded rows (footer retry).
+  const activeError = activeQuery.isFetchNextPageError ? null : activeQuery.error;
+  const historyError = historyQuery.isFetchNextPageError ? null : historyQuery.error;
+  const loadError = activeError ?? historyError;
+
+  if (loadError) {
     return (
       <div className="container mx-auto p-6 flex justify-center items-center h-[50vh]">
-        <div className="text-destructive">{t("reservationsLoadError", { message: resolveErrorMessage(t, error) })}</div>
+        <div className="text-destructive">{t("reservationsLoadError", { message: resolveErrorMessage(t, loadError) })}</div>
       </div>
     );
   }
@@ -123,11 +128,11 @@ export default function OwnerDashboard() {
         <TabsList className="grid w-full max-w-100 grid-cols-2 mb-8">
           <TabsTrigger value="active" className="cursor-pointer">
             <CalendarDays className="mr-2 h-4 w-4" />
-            {t("ownerDashboardTabActive", { count: activeReservations.length })}
+            {t("ownerDashboardTabActive", { count: activeQuery.data?.total ?? 0 })}
           </TabsTrigger>
           <TabsTrigger value="history" className="cursor-pointer">
             <History className="mr-2 h-4 w-4" />
-            {t("ownerDashboardTabHistory", { count: historyReservations.length })}
+            {t("ownerDashboardTabHistory", { count: historyQuery.data?.total ?? 0 })}
           </TabsTrigger>
         </TabsList>
 
@@ -137,7 +142,7 @@ export default function OwnerDashboard() {
               <CardTitle>{t("ownerDashboardCardActiveTitle")}</CardTitle>
               <CardDescription>{t("ownerDashboardCardActiveSubtitle")}</CardDescription>
             </CardHeader>
-            <CardContent>{renderTable(activeReservations, true)}</CardContent>
+            <CardContent>{renderTable(activeQuery, true)}</CardContent>
           </Card>
         </TabsContent>
 
@@ -147,7 +152,7 @@ export default function OwnerDashboard() {
               <CardTitle>{t("ownerDashboardCardHistoryTitle")}</CardTitle>
               <CardDescription>{t("ownerDashboardCardHistorySubtitle")}</CardDescription>
             </CardHeader>
-            <CardContent>{renderTable(historyReservations, false)}</CardContent>
+            <CardContent>{renderTable(historyQuery, false)}</CardContent>
           </Card>
         </TabsContent>
       </Tabs>

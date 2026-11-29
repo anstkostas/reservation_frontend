@@ -1,4 +1,12 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+  type UseInfiniteQueryResult,
+} from "@tanstack/react-query";
+import { PAGE_SIZE, type ReservationView } from "@/constants";
+import { getNextCursor, toPagedList } from "@/lib/pagedList";
 import {
   getMyReservations,
   cancelReservation,
@@ -7,7 +15,7 @@ import {
   getOwnerReservations,
   resolveReservation,
 } from "./api";
-import type { ApiError, ApiResponse, Reservation, ReservationStatus } from "@/types/api";
+import type { ApiError, ApiResponse, PagedList, PaginatedResponse, Reservation, ReservationStatus } from "@/types/api";
 
 /** Variables for updating a reservation — id plus the fields to change. */
 interface UpdateReservationVariables {
@@ -29,17 +37,32 @@ interface ResolveReservationVariables {
   status: ReservationStatus;
 }
 
+/** Params for the owner's reservation list — one query per tab, optionally narrowed by a search term. */
+interface OwnerReservationsQueryParams {
+  view: ReservationView;
+  search: string | undefined;
+}
+
 /**
- * Hook to fetch the logged-in user's reservations.
- * Uses React Query to cache and manage the reservation list.
+ * Infinite query for one tab of the logged-in customer's reservations.
  *
- * The query result containing the list of reservations.
+ * Logic:
+ * - Query Key: `['my-reservations', view]` — one cache entry per tab. Customer mutations invalidate the
+ *   `['my-reservations']` prefix, which refetches every tab (all loaded pages, in order).
+ * - The server filters by `view` and sorts (upcoming soonest first, history newest first).
+ * - Each page requests `PAGE_SIZE.RESERVATIONS` items; the cursor is the last page's opaque `meta.nextCursor`.
+ * - Selection: flattens all loaded pages into `{ items, total }`.
+ *
+ * @param {ReservationView} view - The tab to load.
+ * @returns {UseInfiniteQueryResult<PagedList<Reservation>, ApiError>} Loaded reservations, tab total and paging controls.
  */
-export function useMyReservationsQuery() {
-  return useQuery<ApiResponse<Reservation[]>, ApiError, Reservation[]>({
-    queryKey: ["my-reservations"],
-    queryFn: getMyReservations,
-    select: (res) => res.data,
+export function useMyReservationsQuery(view: ReservationView): UseInfiniteQueryResult<PagedList<Reservation>, ApiError> {
+  return useInfiniteQuery<PaginatedResponse<Reservation>, ApiError, PagedList<Reservation>, readonly unknown[], string | null>({
+    queryKey: ["my-reservations", view],
+    queryFn: ({ pageParam }) => getMyReservations({ view, cursor: pageParam ?? undefined, limit: PAGE_SIZE.RESERVATIONS }),
+    initialPageParam: null,
+    getNextPageParam: getNextCursor,
+    select: toPagedList,
   });
 }
 
@@ -100,19 +123,32 @@ export function useCreateReservationMutation() {
 }
 
 /**
- * Query for owners to see bookings at their venue.
+ * Infinite query for one tab of the owner's bookings, optionally filtered by a customer search.
  *
  * Logic:
- * - Query Key: `['owner-reservations']`
- * - Used in Owner Dashboard.
+ * - Query Key: `['owner-reservations', view, search]` — one cache entry per tab and search term. The resolve
+ *   mutation invalidates the `['owner-reservations']` prefix, which refetches every view/search variant.
+ * - The server filters by `view` + `search` and sorts — the dashboard never filters or sorts locally.
+ * - `placeholderData: keepPreviousData` keeps the previous search's rows on screen while a new search
+ *   loads, so the table doesn't flash empty on every debounced keystroke.
+ * - Each page requests `PAGE_SIZE.RESERVATIONS` items; the cursor is the last page's opaque `meta.nextCursor`.
+ * - Selection: flattens all loaded pages into `{ items, total }`.
  *
- * @returns {UseQueryResult<Reservation[]>}
+ * @param {OwnerReservationsQueryParams} params - The tab to load and the (already debounced, trimmed) search term.
+ * @returns {UseInfiniteQueryResult<PagedList<Reservation>, ApiError>} Loaded reservations, tab total and paging controls.
  */
-export function useOwnerReservationsQuery() {
-  return useQuery<ApiResponse<Reservation[]>, ApiError, Reservation[]>({
-    queryKey: ["owner-reservations"],
-    queryFn: getOwnerReservations,
-    select: (res) => res.data,
+export function useOwnerReservationsQuery({
+  view,
+  search,
+}: OwnerReservationsQueryParams): UseInfiniteQueryResult<PagedList<Reservation>, ApiError> {
+  return useInfiniteQuery<PaginatedResponse<Reservation>, ApiError, PagedList<Reservation>, readonly unknown[], string | null>({
+    queryKey: ["owner-reservations", view, search],
+    queryFn: ({ pageParam }) =>
+      getOwnerReservations({ view, search, cursor: pageParam ?? undefined, limit: PAGE_SIZE.RESERVATIONS }),
+    initialPageParam: null,
+    getNextPageParam: getNextCursor,
+    select: toPagedList,
+    placeholderData: keepPreviousData,
   });
 }
 

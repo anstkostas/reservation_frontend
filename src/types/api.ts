@@ -81,3 +81,25 @@ export interface ApiResponse<T> {
   data: T;
   message?: string;
 }
+
+/**
+ * Pagination metadata on paginated list endpoints — matches backend `PageMeta`.
+ * `nextCursor` is opaque: pass it back unread as `cursor`. It is `null` when `hasMore` is false.
+ * `total` counts every row matching the filters (view + search + scope), ignoring the cursor.
+ */
+export interface PageMeta {
+  nextCursor: string | null;
+  hasMore: boolean;
+  total: number;
+}
+
+/** Envelope of a paginated list endpoint — `data` is one page of items, `meta` says how to continue. */
+export interface PaginatedResponse<T> extends ApiResponse<T[]> {
+  meta: PageMeta;
+}
+
+/** Flattened shape every infinite list hook returns through `select`: all loaded items in order + the full count. */
+export interface PagedList<T> {
+  items: T[];
+  total: number;
+}

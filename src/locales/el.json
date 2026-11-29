@@ -177,6 +177,8 @@
   "statusNoShow": "No-show",
 
   "errorRetry": "Επανάληψη",
+  "listLoadingMore": "Φόρτωση περισσότερων…",
+  "listLoadMoreError": "Δεν ήταν δυνατή η φόρτωση περισσότερων.",
   "cancelButton": "Ακύρωση",
   "closeButton": "Κλείσιμο",
 

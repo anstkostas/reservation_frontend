@@ -1,5 +1,6 @@
 import { apiFetch } from "@/lib/fetch";
-import type { ApiResponse, Restaurant, RestaurantPrivate } from "@/types/api";
+import { toQueryString } from "@/lib/queryString";
+import type { ApiResponse, PaginatedResponse, Restaurant, RestaurantPrivate } from "@/types/api";
 
 /** Payload for updating the owner's restaurant. The client sends all editable fields (see spec §0). */
 export interface UpdateRestaurantPayload {
@@ -55,17 +56,25 @@ export function getUnownedRestaurants(): Promise<ApiResponse<Restaurant[]>> {
   });
 }
 
+/** Params for one page of the public restaurant list. Omit `cursor` for the first page. */
+export interface GetRestaurantsParams {
+  cursor?: string;
+  limit: number;
+}
+
 /**
- * Fetches all active restaurants.
+ * Fetches one page of restaurants, sorted by name.
  *
  * Logic:
- * - Public endpoint.
- * - Used in the RestaurantList feature to display available restaurants.
+ * - Public endpoint (auth: false).
+ * - Cursor-paginated: pass the previous page's `meta.nextCursor` as `cursor` (opaque — never parsed here).
+ * - Used in the RestaurantList feature (infinite scroll).
  *
- * @returns {Promise<ApiResponse<Restaurant[]>>} List of all restaurants.
+ * @param {GetRestaurantsParams} params - Cursor (omit for the first page) and page size.
+ * @returns {Promise<PaginatedResponse<Restaurant>>} One page of restaurants plus pagination meta.
  */
-export function getRestaurants(): Promise<ApiResponse<Restaurant[]>> {
-  return apiFetch<ApiResponse<Restaurant[]>>("/restaurants", {
+export function getRestaurants({ cursor, limit }: GetRestaurantsParams): Promise<PaginatedResponse<Restaurant>> {
+  return apiFetch<PaginatedResponse<Restaurant>>(`/restaurants${toQueryString({ cursor, limit })}`, {
     auth: false,
   });
 }

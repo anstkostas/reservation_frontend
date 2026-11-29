@@ -1,7 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { getUnownedRestaurants, getRestaurants, getRestaurant, getOwnRestaurant, updateOwnRestaurant, type UpdateRestaurantPayload } from "./api";
-import type { ApiError, ApiResponse, Restaurant, RestaurantPrivate } from "@/types/api";
+import { PAGE_SIZE } from "@/constants";
+import { getNextCursor, toPagedList } from "@/lib/pagedList";
+import type { ApiError, ApiResponse, PagedList, PaginatedResponse, Restaurant, RestaurantPrivate } from "@/types/api";
 
 /**
  * Query to fetch unowned restaurants. Used in the SignupForm.
@@ -27,20 +29,26 @@ export function useUnownedRestaurantsQuery({ enabled }: { enabled: boolean }) {
 }
 
 /**
- * Query to fetch all restaurants for the listing page.
+ * Infinite query for the restaurant listing page (cursor-paginated, sorted by name on the server).
  *
  * Logic:
- * - Query Key: `['restaurants', locale]`
+ * - Query Key: `['restaurants', 'list', locale]` — the `'list'` segment keeps this infinite query's cache
+ *   entry from colliding with the detail (`['restaurants', id, locale]`) and own (`['restaurants', 'me']`) queries.
  * - Language switch changes the key → cache miss → refetch with updated Accept-Language header.
+ * - Each page requests `PAGE_SIZE.RESTAURANTS` items; the next page's cursor is the last page's
+ *   `meta.nextCursor` (opaque). `hasMore: false` → `null` → `hasNextPage` becomes false.
+ * - Selection: flattens all loaded pages into `{ items, total }`.
  *
- * @returns {UseQueryResult<Restaurant[]>} List of restaurants.
+ * @returns {UseInfiniteQueryResult<PagedList<Restaurant>, ApiError>} Loaded restaurants, total count and paging controls.
  */
-export function useRestaurants() {
+export function useRestaurants(): UseInfiniteQueryResult<PagedList<Restaurant>, ApiError> {
   const { i18n } = useTranslation();
-  return useQuery<ApiResponse<Restaurant[]>, ApiError, Restaurant[]>({
-    queryKey: ["restaurants", i18n.language],
-    queryFn: getRestaurants,
-    select: (res) => res.data,
+  return useInfiniteQuery<PaginatedResponse<Restaurant>, ApiError, PagedList<Restaurant>, readonly unknown[], string | null>({
+    queryKey: ["restaurants", "list", i18n.language],
+    queryFn: ({ pageParam }) => getRestaurants({ cursor: pageParam ?? undefined, limit: PAGE_SIZE.RESTAURANTS }),
+    initialPageParam: null,
+    getNextPageParam: getNextCursor,
+    select: toPagedList,
   });
 }
 
@@ -88,7 +96,7 @@ export function useOwnRestaurantQuery() {
  *
  * Logic:
  * - On Success: invalidates the `["restaurants"]` key prefix — this covers the owner's own record
- *   (`["restaurants","me"]`), the public list (`["restaurants", locale]`) and detail
+ *   (`["restaurants","me"]`), the public list (`["restaurants", "list", locale]`) and detail
  *   (`["restaurants", id, locale]`) so every cached view refetches with the new data.
  *
  * @returns {UseMutationResult}

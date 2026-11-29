@@ -1,18 +1,22 @@
 import { useRestaurants } from "@/features/restaurants/queries";
 import { RestaurantCard } from "@/features/restaurants/components/RestaurantCard";
+import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
 import { useTranslation } from "react-i18next";
 import { resolveErrorMessage } from "@/lib/apiError";
 import type { ApiError } from "@/types/api";
 
 export default function RestaurantList() {
   const { t } = useTranslation();
-  const { data: restaurants, isLoading, error } = useRestaurants();
+  const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } =
+    useRestaurants();
+  const restaurants = data?.items;
 
   if (isLoading) {
     return <div className="p-8 text-center text-muted-foreground">{t("restaurantListLoading")}</div>;
   }
 
-  if (error) {
+  // A failed *next* page keeps the loaded cards and shows a retry row under them instead.
+  if (error && !isFetchNextPageError) {
     return (
       <div className="p-8 text-center text-red-500">{t("restaurantListError", { message: resolveErrorMessage(t, error as ApiError) })}</div>
     );
@@ -37,6 +41,12 @@ export default function RestaurantList() {
           <RestaurantCard key={restaurant.id} restaurant={restaurant} />
         ))}
       </div>
+      <InfiniteScrollControls
+        hasNextPage={hasNextPage}
+        isFetchingNextPage={isFetchingNextPage}
+        isFetchNextPageError={isFetchNextPageError}
+        fetchNextPage={fetchNextPage}
+      />
     </div>
   );
 }

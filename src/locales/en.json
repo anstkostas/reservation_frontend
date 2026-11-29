@@ -177,6 +177,8 @@
   "statusNoShow": "No-show",
 
   "errorRetry": "Retry",
+  "listLoadingMore": "Loading more…",
+  "listLoadMoreError": "Couldn't load more.",
   "cancelButton": "Cancel",
   "closeButton": "Close",
 

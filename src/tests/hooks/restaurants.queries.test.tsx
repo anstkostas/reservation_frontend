@@ -2,12 +2,14 @@
  * Unit tests for the restaurants feature query hooks (features/restaurants/queries.ts).
  * Type: unit (hook) — feature api.ts mocked, real QueryClient per test.
  * Covers: useUnownedRestaurantsQuery (enabled fetch + select, key, disabled → no fetch, staleTime 5min,
- * retry off — regression-guard); useRestaurants (fetch + select, locale-keyed key, language switch
- * refetches); useRestaurant (fetch by id + select, key with id + locale, undefined/empty id → no fetch,
+ * retry off — regression-guard); useRestaurants (infinite query: first page without cursor + limit 24,
+ * select → { items, total }, key ['restaurants','list',locale], fetchNextPage sends the previous nextCursor
+ * and appends in order, hasMore false → no next page, a failed next page keeps page 1 + isFetchNextPageError +
+ * the ApiError, language switch refetches); useRestaurant (fetch by id + select, key with id + locale, undefined/empty id → no fetch,
  * language switch refetches); useOwnRestaurantQuery (fetch + select, key ["restaurants","me"], language
  * switch does not refetch); useUpdateRestaurantMutation (payload forwarded, success invalidates the
  * ["restaurants"] prefix only, failure rejects and invalidates nothing).
- * Not yet covered: query error passthrough (rejected api → isError + same ApiError) for the four queries.
+ * Not yet covered: first-page error passthrough (rejected api → isError + same ApiError) for the four queries.
  * Possible expansions: staleTime/refetchOnWindowFocus inherited from app/queryClient.ts (app config, not
  * hook-level); cache reuse across two consumers of the same key.
  */
@@ -30,7 +32,14 @@ import {
   useUnownedRestaurantsQuery,
   useUpdateRestaurantMutation,
 } from "@/features/restaurants/queries";
-import type { ApiError, ApiResponse, Restaurant, RestaurantPrivate } from "@/types/api";
+import type {
+  ApiError,
+  ApiResponse,
+  PageMeta,
+  PaginatedResponse,
+  Restaurant,
+  RestaurantPrivate,
+} from "@/types/api";
 import {
   createSuccessResponse,
   createTestRestaurant,
@@ -55,6 +64,11 @@ const mockUpdateOwnRestaurant = vi.mocked(updateOwnRestaurant);
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 let queryClient: QueryClient;
+
+/** One page of a paginated list: the shared success envelope plus the pagination `meta`. */
+function createPageResponse(items: Restaurant[], meta: PageMeta): PaginatedResponse<Restaurant> {
+  return { ...createSuccessResponse(items), meta };
+}
 
 /** Lets pending effects and microtasks settle so a "was not called" assertion is meaningful. */
 async function flushPending(): Promise<void> {
@@ -129,23 +143,91 @@ describe("useUnownedRestaurantsQuery", () => {
 });
 
 describe("useRestaurants", () => {
-  it("fetches and returns the unwrapped restaurant list under ['restaurants', <current language>]", async () => {
-    const restaurants = [createTestRestaurant()];
-    mockGetRestaurants.mockResolvedValue(createSuccessResponse(restaurants));
+  // Plan contract (cursor-pagination-migration-plan.md §API contract / §Phase 2): the client always sends
+  // limit 24 for restaurants; the first page has no cursor; the next page's cursor is the previous page's
+  // meta.nextCursor; hasMore false ends the list; the infinite list lives under ['restaurants','list',locale].
+  const RESTAURANT_PAGE_SIZE = 24;
+
+  it("requests the first page without a cursor and returns { items, total } under ['restaurants', 'list', <current language>]", async () => {
+    const restaurants = [createTestRestaurant(), createTestRestaurant({ id: "restaurant-2" })];
+    mockGetRestaurants.mockResolvedValue(
+      createPageResponse(restaurants, { nextCursor: null, hasMore: false, total: 2 })
+    );
 
     const { result } = renderHook(() => useRestaurants(), {
       wrapper: createQueryWrapper(queryClient),
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual(restaurants);
+    expect(mockGetRestaurants).toHaveBeenCalledTimes(1);
+    expect(mockGetRestaurants.mock.calls[0]?.[0]).toEqual({ cursor: undefined, limit: RESTAURANT_PAGE_SIZE });
+    expect(result.current.data).toEqual({ items: restaurants, total: 2 });
     expect(
-      queryClient.getQueryCache().find({ queryKey: ["restaurants", i18n.language], exact: true })
+      queryClient.getQueryCache().find({ queryKey: ["restaurants", "list", i18n.language], exact: true })
     ).toBeDefined();
   });
 
+  it("fetches the next page with the previous page's nextCursor and appends its items in order", async () => {
+    const firstPage = [createTestRestaurant({ id: "restaurant-1", name: "Alpha" })];
+    const secondPage = [createTestRestaurant({ id: "restaurant-2", name: "Beta" })];
+    mockGetRestaurants
+      .mockResolvedValueOnce(createPageResponse(firstPage, { nextCursor: "cursor-after-alpha", hasMore: true, total: 2 }))
+      .mockResolvedValueOnce(createPageResponse(secondPage, { nextCursor: null, hasMore: false, total: 2 }));
+
+    const { result } = renderHook(() => useRestaurants(), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.hasNextPage).toBe(true);
+
+    await act(() => result.current.fetchNextPage());
+
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(2));
+    expect(mockGetRestaurants.mock.calls[1]?.[0]).toEqual({
+      cursor: "cursor-after-alpha",
+      limit: RESTAURANT_PAGE_SIZE,
+    });
+    expect(result.current.data).toEqual({ items: [...firstPage, ...secondPage], total: 2 });
+  });
+
+  it("reports no next page when the server says hasMore is false", async () => {
+    mockGetRestaurants.mockResolvedValue(
+      createPageResponse([createTestRestaurant()], { nextCursor: null, hasMore: false, total: 1 })
+    );
+
+    const { result } = renderHook(() => useRestaurants(), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it("keeps the loaded page and flags a next-page error when the next page fails", async () => {
+    const firstPage = [createTestRestaurant({ id: "restaurant-1" })];
+    const apiError: ApiError = { message: "Server error" };
+    mockGetRestaurants
+      .mockResolvedValueOnce(createPageResponse(firstPage, { nextCursor: "cursor-page-2", hasMore: true, total: 2 }))
+      .mockRejectedValueOnce(apiError);
+
+    const { result } = renderHook(() => useRestaurants(), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    // Read the flag before fetching so the hook re-renders when it flips (TanStack v5 tracked props).
+    expect(result.current.isFetchNextPageError).toBe(false);
+
+    await act(() => result.current.fetchNextPage());
+
+    await waitFor(() => expect(result.current.isFetchNextPageError).toBe(true));
+    expect(result.current.data?.items).toEqual(firstPage);
+    expect(result.current.error).toBe(apiError);
+  });
+
   it("refetches under the new language key when the in-app language changes", async () => {
-    mockGetRestaurants.mockResolvedValue(createSuccessResponse([createTestRestaurant()]));
+    mockGetRestaurants.mockResolvedValue(
+      createPageResponse([createTestRestaurant()], { nextCursor: null, hasMore: false, total: 1 })
+    );
 
     const { result } = renderHook(() => useRestaurants(), {
       wrapper: createQueryWrapper(queryClient),
@@ -156,7 +238,7 @@ describe("useRestaurants", () => {
 
     await waitFor(() => expect(mockGetRestaurants).toHaveBeenCalledTimes(2));
     expect(
-      queryClient.getQueryCache().find({ queryKey: ["restaurants", "el"], exact: true })
+      queryClient.getQueryCache().find({ queryKey: ["restaurants", "list", "el"], exact: true })
     ).toBeDefined();
   });
 });
@@ -254,7 +336,7 @@ describe("useUpdateRestaurantMutation", () => {
 
   const restaurantsPrefixKeys = [
     ["restaurants", "me"],
-    ["restaurants", "en"],
+    ["restaurants", "list", "en"],
     ["restaurants", "restaurant-1", "en"],
   ];
   const unrelatedKey = ["unowned-restaurants"];
@@ -265,8 +347,9 @@ describe("useUpdateRestaurantMutation", () => {
       ["restaurants", "me"],
       createSuccessResponse(createTestRestaurantPrivate())
     );
+    // The real list entry holds InfiniteData, but invalidation only depends on the key — any value seeds it.
     queryClient.setQueryData<ApiResponse<Restaurant[]>>(
-      ["restaurants", "en"],
+      ["restaurants", "list", "en"],
       createSuccessResponse([createTestRestaurant()])
     );
     queryClient.setQueryData<ApiResponse<Restaurant>>(

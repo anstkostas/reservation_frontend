@@ -1,20 +1,24 @@
 /**
  * Unit tests for the reservations feature query hooks (features/reservations/queries.ts).
  * Type: unit (hook) — feature api.ts mocked, real QueryClient per test.
- * Covers: useMyReservationsQuery and useOwnerReservationsQuery (each: fetch + select → Reservation[]
- * under its key, rejected api → isError with the same ApiError); useCancelReservationMutation (id
- * forwarded, success invalidates ['my-reservations'] only, failure invalidates nothing);
- * useUpdateReservationMutation (id split from the body — full and partial update, success invalidates
- * ['my-reservations'] only, failure invalidates nothing); useCreateReservationMutation (restaurantId
- * split from the body, success invalidates ['my-reservations'] only, failure invalidates nothing);
- * useResolveReservationMutation (completed and no-show forwarded unchanged, success invalidates
- * ['owner-reservations'] only, failure invalidates nothing).
- * Not yet covered: none.
+ * Covers: useMyReservationsQuery (per-tab infinite query: key ['my-reservations', view], first page sends
+ * view + limit 50 without a cursor, select → { items, total }, fetchNextPage sends the previous nextCursor and
+ * appends in order, hasMore false → no next page, a failed next page keeps page 1 + isFetchNextPageError + the
+ * ApiError, rejected api → isError with the same ApiError);
+ * useOwnerReservationsQuery (same, key ['owner-reservations', view, search], search forwarded to the request
+ * and kept on the next page, previous rows kept while a new search loads); useCancelReservationMutation (id
+ * forwarded, success invalidates every ['my-reservations', view] variant only, failure invalidates nothing);
+ * useUpdateReservationMutation (id split from the body — full and partial update, same invalidation scope);
+ * useCreateReservationMutation (restaurantId split from the body, same invalidation scope);
+ * useResolveReservationMutation (completed and no-show forwarded unchanged, success invalidates every
+ * ['owner-reservations', view, search] variant only, failure invalidates nothing).
+ * Not yet covered: next-page failure (isFetchNextPageError) for useOwnerReservationsQuery — same shared
+ * getNextCursor/toPagedList wiring as useMyReservationsQuery.
  * Possible expansions: staleTime/retry inherited from app/queryClient.ts (app config, not hook-level).
  */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import {
   cancelReservation,
   createReservation,
@@ -31,8 +35,8 @@ import {
   useResolveReservationMutation,
   useUpdateReservationMutation,
 } from "@/features/reservations/queries";
-import { RESERVATION_STATUSES } from "@/constants";
-import type { ApiError, ApiResponse, Reservation } from "@/types/api";
+import { RESERVATION_STATUSES, ReservationView } from "@/constants";
+import type { ApiError, ApiResponse, PageMeta, PaginatedResponse, Reservation } from "@/types/api";
 import { createSuccessResponse, createTestReservation } from "@/tests/fixtures/builders";
 import { createQueryWrapper, createTestQueryClient } from "@/tests/fixtures/queryWrapper";
 
@@ -52,27 +56,45 @@ const mockCreateReservation = vi.mocked(createReservation);
 const mockGetOwnerReservations = vi.mocked(getOwnerReservations);
 const mockResolveReservation = vi.mocked(resolveReservation);
 
-const MY_RESERVATIONS_KEY = ["my-reservations"];
-const OWNER_RESERVATIONS_KEY = ["owner-reservations"];
+// Plan contract (cursor-pagination-migration-plan.md §API contract / §Phase 2) is the oracle for the wire
+// values below: view is sent as "upcoming" | "history", the client always sends limit 50 for reservations,
+// keys are ['my-reservations', view] and ['owner-reservations', view, search].
+const RESERVATION_PAGE_SIZE = 50;
+
+// Every tab/search variant a user can have cached — mutations must invalidate all of them via the prefix.
+const MY_LIST_KEYS: QueryKey[] = [
+  ["my-reservations", "upcoming"],
+  ["my-reservations", "history"],
+];
+const OWNER_LIST_KEYS: QueryKey[] = [
+  ["owner-reservations", "upcoming", undefined],
+  ["owner-reservations", "history", "john"],
+];
 const apiError: ApiError = { message: "Request failed" };
 
 let queryClient: QueryClient;
 
-/** Seeds both role lists so each mutation's invalidation scope can be observed per key. */
-function seedBothLists(): void {
-  queryClient.setQueryData<ApiResponse<Reservation[]>>(
-    MY_RESERVATIONS_KEY,
-    createSuccessResponse([createTestReservation()])
-  );
-  queryClient.setQueryData<ApiResponse<Reservation[]>>(
-    OWNER_RESERVATIONS_KEY,
-    createSuccessResponse([createTestReservation()])
-  );
+/** One page of a paginated list: the shared success envelope plus the pagination `meta`. */
+function createPageResponse(items: Reservation[], meta: PageMeta): PaginatedResponse<Reservation> {
+  return { ...createSuccessResponse(items), meta };
 }
 
-/** Reads whether a seeded key was marked stale by invalidateQueries. */
-function isInvalidated(key: string[]): boolean | undefined {
-  return queryClient.getQueryState(key)?.isInvalidated;
+/** A single, final page (`hasMore: false`) holding `items`. */
+function createLastPage(items: Reservation[]): PaginatedResponse<Reservation> {
+  return createPageResponse(items, { nextCursor: null, hasMore: false, total: items.length });
+}
+
+/** Seeds every view/search variant of both role lists so each mutation's invalidation scope can be observed per key. */
+function seedBothLists(): void {
+  // The real entries hold InfiniteData, but invalidation only depends on the key — any value seeds it.
+  for (const key of [...MY_LIST_KEYS, ...OWNER_LIST_KEYS]) {
+    queryClient.setQueryData<ApiResponse<Reservation[]>>(key, createSuccessResponse([createTestReservation()]));
+  }
+}
+
+/** Reads, per seeded key, whether invalidateQueries marked it stale. */
+function invalidationStates(keys: QueryKey[]): (boolean | undefined)[] {
+  return keys.map((key) => queryClient.getQueryState(key)?.isInvalidated);
 }
 
 beforeEach(() => {
@@ -85,26 +107,94 @@ afterEach(() => {
 });
 
 describe("useMyReservationsQuery", () => {
-  it("fetches and returns the unwrapped reservation list under ['my-reservations']", async () => {
-    const reservations = [createTestReservation(), createTestReservation({ id: "reservation-2" })];
-    mockGetMyReservations.mockResolvedValue(createSuccessResponse(reservations));
+  it.each([
+    ["upcoming", ReservationView.Upcoming],
+    ["history", ReservationView.History],
+  ])(
+    "requests the first %s page without a cursor and returns { items, total } under ['my-reservations', view]",
+    async (wireView, view) => {
+      const reservations = [createTestReservation(), createTestReservation({ id: "reservation-2" })];
+      mockGetMyReservations.mockResolvedValue(
+        createPageResponse(reservations, { nextCursor: null, hasMore: false, total: 2 })
+      );
 
-    const { result } = renderHook(() => useMyReservationsQuery(), {
+      const { result } = renderHook(() => useMyReservationsQuery(view), {
+        wrapper: createQueryWrapper(queryClient),
+      });
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(mockGetMyReservations).toHaveBeenCalledTimes(1);
+      expect(mockGetMyReservations.mock.calls[0]?.[0]).toEqual({
+        view: wireView,
+        cursor: undefined,
+        limit: RESERVATION_PAGE_SIZE,
+      });
+      expect(result.current.data).toEqual({ items: reservations, total: 2 });
+      expect(
+        queryClient.getQueryCache().find({ queryKey: ["my-reservations", wireView], exact: true })
+      ).toBeDefined();
+    }
+  );
+
+  it("fetches the next page with the previous page's nextCursor and appends its items in order", async () => {
+    const firstPage = [createTestReservation({ id: "reservation-1" })];
+    const secondPage = [createTestReservation({ id: "reservation-2" })];
+    mockGetMyReservations
+      .mockResolvedValueOnce(createPageResponse(firstPage, { nextCursor: "cursor-page-2", hasMore: true, total: 2 }))
+      .mockResolvedValueOnce(createPageResponse(secondPage, { nextCursor: null, hasMore: false, total: 2 }));
+
+    const { result } = renderHook(() => useMyReservationsQuery(ReservationView.Upcoming), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.hasNextPage).toBe(true);
+
+    await act(() => result.current.fetchNextPage());
+
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(2));
+    expect(mockGetMyReservations.mock.calls[1]?.[0]).toEqual({
+      view: "upcoming",
+      cursor: "cursor-page-2",
+      limit: RESERVATION_PAGE_SIZE,
+    });
+    expect(result.current.data).toEqual({ items: [...firstPage, ...secondPage], total: 2 });
+  });
+
+  it("keeps the loaded page and flags a next-page error when the next page fails", async () => {
+    const firstPage = [createTestReservation({ id: "reservation-1" })];
+    mockGetMyReservations
+      .mockResolvedValueOnce(createPageResponse(firstPage, { nextCursor: "cursor-page-2", hasMore: true, total: 2 }))
+      .mockRejectedValueOnce(apiError);
+
+    const { result } = renderHook(() => useMyReservationsQuery(ReservationView.Upcoming), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    // Read the flag before fetching so the hook re-renders when it flips (TanStack v5 tracked props).
+    expect(result.current.isFetchNextPageError).toBe(false);
+
+    await act(() => result.current.fetchNextPage());
+
+    await waitFor(() => expect(result.current.isFetchNextPageError).toBe(true));
+    expect(result.current.data?.items).toEqual(firstPage);
+    expect(result.current.error).toBe(apiError);
+  });
+
+  it("reports no next page when the server says hasMore is false", async () => {
+    mockGetMyReservations.mockResolvedValue(createLastPage([createTestReservation()]));
+
+    const { result } = renderHook(() => useMyReservationsQuery(ReservationView.History), {
       wrapper: createQueryWrapper(queryClient),
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockGetMyReservations).toHaveBeenCalledTimes(1);
-    expect(result.current.data).toEqual(reservations);
-    expect(
-      queryClient.getQueryCache().find({ queryKey: MY_RESERVATIONS_KEY, exact: true })
-    ).toBeDefined();
+    expect(result.current.hasNextPage).toBe(false);
   });
 
   it("surfaces a failed fetch as an error carrying the ApiError", async () => {
     mockGetMyReservations.mockRejectedValue(apiError);
 
-    const { result } = renderHook(() => useMyReservationsQuery(), {
+    const { result } = renderHook(() => useMyReservationsQuery(ReservationView.Upcoming), {
       wrapper: createQueryWrapper(queryClient),
     });
 
@@ -115,28 +205,109 @@ describe("useMyReservationsQuery", () => {
 });
 
 describe("useOwnerReservationsQuery", () => {
-  it("fetches and returns the unwrapped reservation list under ['owner-reservations']", async () => {
-    const reservations = [createTestReservation({ customerId: "customer-2" })];
-    mockGetOwnerReservations.mockResolvedValue(createSuccessResponse(reservations));
+  it.each([
+    ["with a search term", "john smi"],
+    ["without a search term", undefined],
+  ])(
+    "requests the first page %s and caches it under ['owner-reservations', view, search]",
+    async (_label, search) => {
+      const reservations = [createTestReservation({ customerId: "customer-2" })];
+      mockGetOwnerReservations.mockResolvedValue(
+        createPageResponse(reservations, { nextCursor: null, hasMore: false, total: 1 })
+      );
 
-    const { result } = renderHook(() => useOwnerReservationsQuery(), {
-      wrapper: createQueryWrapper(queryClient),
+      const { result } = renderHook(
+        () => useOwnerReservationsQuery({ view: ReservationView.Upcoming, search }),
+        { wrapper: createQueryWrapper(queryClient) }
+      );
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(mockGetOwnerReservations).toHaveBeenCalledTimes(1);
+      expect(mockGetOwnerReservations.mock.calls[0]?.[0]).toEqual({
+        view: "upcoming",
+        search,
+        cursor: undefined,
+        limit: RESERVATION_PAGE_SIZE,
+      });
+      expect(result.current.data).toEqual({ items: reservations, total: 1 });
+      expect(
+        queryClient
+          .getQueryCache()
+          .find({ queryKey: ["owner-reservations", "upcoming", search], exact: true })
+      ).toBeDefined();
+    }
+  );
+
+  it("fetches the next page with the previous nextCursor, keeping the same view and search", async () => {
+    const firstPage = [createTestReservation({ id: "reservation-1" })];
+    const secondPage = [createTestReservation({ id: "reservation-2" })];
+    mockGetOwnerReservations
+      .mockResolvedValueOnce(createPageResponse(firstPage, { nextCursor: "cursor-page-2", hasMore: true, total: 2 }))
+      .mockResolvedValueOnce(createPageResponse(secondPage, { nextCursor: null, hasMore: false, total: 2 }));
+
+    const { result } = renderHook(
+      () => useOwnerReservationsQuery({ view: ReservationView.History, search: "john" }),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    // Reading hasNextPage also subscribes the hook to it (TanStack v5 tracked props): when page 2 lands it flips
+    // to false, which re-renders the hook — without a tracked prop changing, result.current would stay stale.
+    expect(result.current.hasNextPage).toBe(true);
+
+    await act(() => result.current.fetchNextPage());
+
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(2));
+    expect(mockGetOwnerReservations.mock.calls[1]?.[0]).toEqual({
+      view: "history",
+      search: "john",
+      cursor: "cursor-page-2",
+      limit: RESERVATION_PAGE_SIZE,
+    });
+    expect(result.current.data).toEqual({ items: [...firstPage, ...secondPage], total: 2 });
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it("keeps showing the previous search's rows while a new search loads", async () => {
+    const johnRows = [createTestReservation({ id: "reservation-john" })];
+    const maryRows = [createTestReservation({ id: "reservation-mary" })];
+    let resolveMaryPage: (page: PaginatedResponse<Reservation>) => void = () => {};
+    mockGetOwnerReservations
+      .mockResolvedValueOnce(createLastPage(johnRows))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveMaryPage = resolve;
+        })
+      );
+
+    const { result, rerender } = renderHook(
+      ({ search }: { search: string | undefined }) =>
+        useOwnerReservationsQuery({ view: ReservationView.Upcoming, search }),
+      { initialProps: { search: "john" }, wrapper: createQueryWrapper(queryClient) }
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    rerender({ search: "mary" });
+
+    await waitFor(() => expect(mockGetOwnerReservations).toHaveBeenCalledTimes(2));
+    // Plan §Key gotchas: without keepPreviousData the table flashes empty on every debounced keystroke.
+    expect(result.current.data?.items).toEqual(johnRows);
+    expect(result.current.isPlaceholderData).toBe(true);
+
+    await act(async () => {
+      resolveMaryPage(createLastPage(maryRows));
     });
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockGetOwnerReservations).toHaveBeenCalledTimes(1);
-    expect(result.current.data).toEqual(reservations);
-    expect(
-      queryClient.getQueryCache().find({ queryKey: OWNER_RESERVATIONS_KEY, exact: true })
-    ).toBeDefined();
+    await waitFor(() => expect(result.current.data?.items).toEqual(maryRows));
+    expect(result.current.isPlaceholderData).toBe(false);
   });
 
   it("surfaces a failed fetch as an error carrying the ApiError", async () => {
     mockGetOwnerReservations.mockRejectedValue(apiError);
 
-    const { result } = renderHook(() => useOwnerReservationsQuery(), {
-      wrapper: createQueryWrapper(queryClient),
-    });
+    const { result } = renderHook(
+      () => useOwnerReservationsQuery({ view: ReservationView.Upcoming, search: undefined }),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBe(apiError);
@@ -167,8 +338,8 @@ describe("useCancelReservationMutation", () => {
     });
     await act(() => result.current.mutateAsync("reservation-1"));
 
-    expect(isInvalidated(MY_RESERVATIONS_KEY)).toBe(true);
-    expect(isInvalidated(OWNER_RESERVATIONS_KEY)).toBe(false);
+    expect(invalidationStates(MY_LIST_KEYS)).toEqual([true, true]);
+    expect(invalidationStates(OWNER_LIST_KEYS)).toEqual([false, false]);
   });
 
   it("rejects with the ApiError and invalidates nothing when the cancel fails", async () => {
@@ -180,8 +351,8 @@ describe("useCancelReservationMutation", () => {
     });
 
     await expect(act(() => result.current.mutateAsync("reservation-1"))).rejects.toEqual(apiError);
-    expect(isInvalidated(MY_RESERVATIONS_KEY)).toBe(false);
-    expect(isInvalidated(OWNER_RESERVATIONS_KEY)).toBe(false);
+    expect(invalidationStates(MY_LIST_KEYS)).toEqual([false, false]);
+    expect(invalidationStates(OWNER_LIST_KEYS)).toEqual([false, false]);
   });
 });
 
@@ -220,8 +391,8 @@ describe("useUpdateReservationMutation", () => {
     });
     await act(() => result.current.mutateAsync({ id: "reservation-1", people: 3 }));
 
-    expect(isInvalidated(MY_RESERVATIONS_KEY)).toBe(true);
-    expect(isInvalidated(OWNER_RESERVATIONS_KEY)).toBe(false);
+    expect(invalidationStates(MY_LIST_KEYS)).toEqual([true, true]);
+    expect(invalidationStates(OWNER_LIST_KEYS)).toEqual([false, false]);
   });
 
   it("rejects with the ApiError and invalidates nothing when the update fails", async () => {
@@ -235,8 +406,8 @@ describe("useUpdateReservationMutation", () => {
     await expect(
       act(() => result.current.mutateAsync({ id: "reservation-1", people: 3 }))
     ).rejects.toEqual(apiError);
-    expect(isInvalidated(MY_RESERVATIONS_KEY)).toBe(false);
-    expect(isInvalidated(OWNER_RESERVATIONS_KEY)).toBe(false);
+    expect(invalidationStates(MY_LIST_KEYS)).toEqual([false, false]);
+    expect(invalidationStates(OWNER_LIST_KEYS)).toEqual([false, false]);
   });
 });
 
@@ -271,8 +442,8 @@ describe("useCreateReservationMutation", () => {
     });
     await act(() => result.current.mutateAsync(booking));
 
-    expect(isInvalidated(MY_RESERVATIONS_KEY)).toBe(true);
-    expect(isInvalidated(OWNER_RESERVATIONS_KEY)).toBe(false);
+    expect(invalidationStates(MY_LIST_KEYS)).toEqual([true, true]);
+    expect(invalidationStates(OWNER_LIST_KEYS)).toEqual([false, false]);
   });
 
   it("rejects with the ApiError and invalidates nothing when the booking fails", async () => {
@@ -284,8 +455,8 @@ describe("useCreateReservationMutation", () => {
     });
 
     await expect(act(() => result.current.mutateAsync(booking))).rejects.toEqual(apiError);
-    expect(isInvalidated(MY_RESERVATIONS_KEY)).toBe(false);
-    expect(isInvalidated(OWNER_RESERVATIONS_KEY)).toBe(false);
+    expect(invalidationStates(MY_LIST_KEYS)).toEqual([false, false]);
+    expect(invalidationStates(OWNER_LIST_KEYS)).toEqual([false, false]);
   });
 });
 
@@ -317,8 +488,8 @@ describe("useResolveReservationMutation", () => {
     });
     await act(() => result.current.mutateAsync({ id: "reservation-1", status: completed }));
 
-    expect(isInvalidated(OWNER_RESERVATIONS_KEY)).toBe(true);
-    expect(isInvalidated(MY_RESERVATIONS_KEY)).toBe(false);
+    expect(invalidationStates(OWNER_LIST_KEYS)).toEqual([true, true]);
+    expect(invalidationStates(MY_LIST_KEYS)).toEqual([false, false]);
   });
 
   it("rejects with the ApiError and invalidates nothing when the resolve fails", async () => {
@@ -332,7 +503,7 @@ describe("useResolveReservationMutation", () => {
     await expect(
       act(() => result.current.mutateAsync({ id: "reservation-1", status: noShow }))
     ).rejects.toEqual(apiError);
-    expect(isInvalidated(OWNER_RESERVATIONS_KEY)).toBe(false);
-    expect(isInvalidated(MY_RESERVATIONS_KEY)).toBe(false);
+    expect(invalidationStates(OWNER_LIST_KEYS)).toEqual([false, false]);
+    expect(invalidationStates(MY_LIST_KEYS)).toEqual([false, false]);
   });
 });
