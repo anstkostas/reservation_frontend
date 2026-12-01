@@ -246,6 +246,7 @@
     "RESERVATION_SLOT_FULL": "This time slot is fully booked. Please choose another time.",
     "RESERVATION_NOT_ACTIVE": "Only active reservations can be modified or canceled.",
     "RESERVATION_TIME_INVALID": "Please choose a valid time within the booking window.",
+    "RESERVATION_TIME_CONFLICT": "You already have a reservation within 4 hours of this time. Please choose another time.",
     "RESERVATION_OWNER_NO_RESTAURANT": "Your account has no restaurant assigned.",
     "RESTAURANT_NOT_FOUND": "Restaurant not found.",
     "USER_EMAIL_EXISTS": "An account with this email already exists.",
