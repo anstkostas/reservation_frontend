@@ -1,4 +1,12 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseInfiniteQueryResult } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseInfiniteQueryResult,
+  type UseMutationResult,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { getUnownedRestaurants, getRestaurants, getRestaurant, getOwnRestaurant, updateOwnRestaurant, type UpdateRestaurantPayload } from "./api";
 import { PAGE_SIZE } from "@/constants";
@@ -17,7 +25,11 @@ import type { ApiError, ApiResponse, PagedList, PaginatedResponse, Restaurant, R
  * @param {{ enabled: boolean }} params
  * @returns {UseQueryResult<Restaurant[]>}
  */
-export function useUnownedRestaurantsQuery({ enabled }: { enabled: boolean }) {
+export function useUnownedRestaurantsQuery({
+  enabled,
+}: {
+  enabled: boolean;
+}): UseQueryResult<Restaurant[], ApiError> {
   return useQuery<ApiResponse<Restaurant[]>, ApiError, Restaurant[]>({
     queryKey: ["unowned-restaurants"],
     queryFn: getUnownedRestaurants,
@@ -63,7 +75,7 @@ export function useRestaurants(): UseInfiniteQueryResult<PagedList<Restaurant>, 
  * @param {string} id - Restaurant UUID.
  * @returns {UseQueryResult<Restaurant>} Restaurant details.
  */
-export function useRestaurant(id: string | undefined) {
+export function useRestaurant(id: string | undefined): UseQueryResult<Restaurant, ApiError> {
   const { i18n } = useTranslation();
   return useQuery<ApiResponse<Restaurant>, ApiError, Restaurant>({
     queryKey: ["restaurants", id, i18n.language],
@@ -83,7 +95,7 @@ export function useRestaurant(id: string | undefined) {
  *
  * @returns {UseQueryResult<RestaurantPrivate>}
  */
-export function useOwnRestaurantQuery() {
+export function useOwnRestaurantQuery(): UseQueryResult<RestaurantPrivate, ApiError> {
   return useQuery<ApiResponse<RestaurantPrivate>, ApiError, RestaurantPrivate>({
     queryKey: ["restaurants", "me"],
     queryFn: getOwnRestaurant,
@@ -101,7 +113,11 @@ export function useOwnRestaurantQuery() {
  *
  * @returns {UseMutationResult}
  */
-export function useUpdateRestaurantMutation() {
+export function useUpdateRestaurantMutation(): UseMutationResult<
+  ApiResponse<RestaurantPrivate>,
+  ApiError,
+  UpdateRestaurantPayload
+> {
   const queryClient = useQueryClient();
 
   return useMutation<ApiResponse<RestaurantPrivate>, ApiError, UpdateRestaurantPayload>({

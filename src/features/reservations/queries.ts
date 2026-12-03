@@ -4,6 +4,7 @@ import {
   useMutation,
   useQueryClient,
   type UseInfiniteQueryResult,
+  type UseMutationResult,
 } from "@tanstack/react-query";
 import { PAGE_SIZE, type ReservationView } from "@/constants";
 import { getNextCursor, toPagedList } from "@/lib/pagedList";
@@ -18,27 +19,27 @@ import {
 import type { ApiError, ApiResponse, PagedList, PaginatedResponse, Reservation, ReservationStatus } from "@/types/api";
 
 /** Variables for updating a reservation — id plus the fields to change. */
-interface UpdateReservationVariables {
+export interface UpdateReservationVariables {
   id: string;
   scheduledAt?: string;
   people?: number;
 }
 
 /** Variables for creating a new reservation. */
-interface CreateReservationVariables {
+export interface CreateReservationVariables {
   restaurantId: string;
   scheduledAt: string;
   people: number;
 }
 
 /** Variables for resolving a reservation (owner action). */
-interface ResolveReservationVariables {
+export interface ResolveReservationVariables {
   id: string;
   status: ReservationStatus;
 }
 
 /** Params for the owner's reservation list — one query per tab, optionally narrowed by a search term. */
-interface OwnerReservationsQueryParams {
+export interface OwnerReservationsQueryParams {
   view: ReservationView;
   search: string | undefined;
 }
@@ -72,7 +73,7 @@ export function useMyReservationsQuery(view: ReservationView): UseInfiniteQueryR
  * Logic:
  * - On Success: Invalidates `['my-reservations']` to remove the canceled item without a full page reload.
  */
-export function useCancelReservationMutation() {
+export function useCancelReservationMutation(): UseMutationResult<ApiResponse<null>, ApiError, string> {
   const queryClient = useQueryClient();
 
   return useMutation<ApiResponse<null>, ApiError, string>({
@@ -91,7 +92,11 @@ export function useCancelReservationMutation() {
  * - Expects an object `{ id, ...data }`.
  * - On Success: Invalidates `['my-reservations']` to reflect new time/date.
  */
-export function useUpdateReservationMutation() {
+export function useUpdateReservationMutation(): UseMutationResult<
+  ApiResponse<Reservation>,
+  ApiError,
+  UpdateReservationVariables
+> {
   const queryClient = useQueryClient();
 
   return useMutation<ApiResponse<Reservation>, ApiError, UpdateReservationVariables>({
@@ -111,7 +116,11 @@ export function useUpdateReservationMutation() {
  *
  * @returns {UseMutationResult}
  */
-export function useCreateReservationMutation() {
+export function useCreateReservationMutation(): UseMutationResult<
+  ApiResponse<Reservation>,
+  ApiError,
+  CreateReservationVariables
+> {
   const queryClient = useQueryClient();
 
   return useMutation<ApiResponse<Reservation>, ApiError, CreateReservationVariables>({
@@ -160,7 +169,11 @@ export function useOwnerReservationsQuery({
  *
  * @returns {UseMutationResult}
  */
-export function useResolveReservationMutation() {
+export function useResolveReservationMutation(): UseMutationResult<
+  ApiResponse<Reservation>,
+  ApiError,
+  ResolveReservationVariables
+> {
   const queryClient = useQueryClient();
 
   return useMutation<ApiResponse<Reservation>, ApiError, ResolveReservationVariables>({

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { UseMutationOptions } from "@tanstack/react-query";
+import type { UseMutationOptions, UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import { login as apiLogin, me as apiMe, logout as apiLogout, signup as apiSignup } from "./api";
 import type { SignupApiPayload } from "./api";
 import type { ApiError, ApiResponse, User } from "@/types/api";
@@ -16,7 +16,7 @@ import type { LoginFormValues } from "./schemas";
  *
  * @returns {UseQueryResult<User | null>} Query result containing `data` (User) and status flags.
  */
-export function useCurrentUserQuery() {
+export function useCurrentUserQuery(): UseQueryResult<User, ApiError> {
   return useQuery<ApiResponse<User>, ApiError, User>({
     queryKey: ["me"],
     queryFn: apiMe,
@@ -37,7 +37,9 @@ export function useCurrentUserQuery() {
  * @param {UseMutationOptions} options - React Query mutation options (e.g., onSuccess, onError).
  * @returns {UseMutationResult} Mutation result with `mutate` function.
  */
-export function useLoginMutation(options?: UseMutationOptions<ApiResponse<User>, ApiError, LoginFormValues>) {
+export function useLoginMutation(
+  options?: UseMutationOptions<ApiResponse<User>, ApiError, LoginFormValues>
+): UseMutationResult<ApiResponse<User>, ApiError, LoginFormValues> {
   return useMutation<ApiResponse<User>, ApiError, LoginFormValues>({
     mutationFn: apiLogin,
     ...options,
@@ -54,7 +56,9 @@ export function useLoginMutation(options?: UseMutationOptions<ApiResponse<User>,
  * @param {UseMutationOptions} options - React Query mutation options.
  * @returns {UseMutationResult} Mutation result.
  */
-export function useLogoutMutation(options?: UseMutationOptions<ApiResponse<null>, ApiError, void>) {
+export function useLogoutMutation(
+  options?: UseMutationOptions<ApiResponse<null>, ApiError, void>
+): UseMutationResult<ApiResponse<null>, ApiError, void> {
   return useMutation<ApiResponse<null>, ApiError, void>({
     mutationFn: apiLogout,
     ...options,
@@ -71,7 +75,9 @@ export function useLogoutMutation(options?: UseMutationOptions<ApiResponse<null>
  * @param {UseMutationOptions} options - React Query mutation options.
  * @returns {UseMutationResult} Mutation result.
  */
-export function useSignupMutation(options?: UseMutationOptions<ApiResponse<User>, ApiError, SignupApiPayload>) {
+export function useSignupMutation(
+  options?: UseMutationOptions<ApiResponse<User>, ApiError, SignupApiPayload>
+): UseMutationResult<ApiResponse<User>, ApiError, SignupApiPayload> {
   return useMutation<ApiResponse<User>, ApiError, SignupApiPayload>({
     mutationFn: apiSignup,
     ...options,
