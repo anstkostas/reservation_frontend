@@ -19,7 +19,7 @@ export default function NavbarSheet() {
         <SheetTrigger asChild>
           <Button variant="ghost" size="icon" className="md:hidden cursor-pointer">
             <Menu className="h-5 w-5" />
-            <span className="sr-only">Toggle menu</span>
+            <span className="sr-only">{t("navMenuToggle")}</span>
           </Button>
         </SheetTrigger>
         <SheetContent side="left">
@@ -27,17 +27,17 @@ export default function NavbarSheet() {
             <SheetTitle className="text-left flex items-center gap-2 cursor-pointer">
               <SheetClose asChild>
                 <Link to="/">
-                  <img src="/vite.svg" alt="Logo" className="h-6 w-6" />
+                  <img src="/vite.svg" alt={t("navLogoAlt")} className="h-6 w-6" />
                 </Link>
               </SheetClose>
             </SheetTitle>
             <SheetClose asChild>
               <Button variant="ghost" size="icon" className="cursor-pointer">
                 <X className="h-5 w-5" />
-                <span className="sr-only">Close</span>
+                <span className="sr-only">{t("navMenuClose")}</span>
               </Button>
             </SheetClose>
-            <SheetDescription className="sr-only">Navigation menu</SheetDescription>
+            <SheetDescription className="sr-only">{t("navMenuDescription")}</SheetDescription>
           </SheetHeader>
           <div className="grid gap-4 py-4">
             <SheetClose asChild>

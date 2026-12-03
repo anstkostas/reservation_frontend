@@ -8,6 +8,10 @@
   "navMyRestaurant": "Το εστιατόριό μου",
   "navLogout": "Αποσύνδεση",
   "navLogoutError": "Η αποσύνδεση απέτυχε. Παρακαλώ δοκιμάστε ξανά.",
+  "navMenuToggle": "Εναλλαγή μενού",
+  "navMenuClose": "Κλείσιμο",
+  "navMenuDescription": "Μενού πλοήγησης",
+  "navLogoAlt": "Λογότυπο",
 
   "splashHeadline": "Εφαρμογή Κρατήσεων",
   "splashSubtitle": "Κάντε κράτηση, διαχειριστείτε και εξερευνήστε τα αγαπημένα σας εστιατόρια.",

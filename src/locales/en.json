@@ -8,6 +8,10 @@
   "navMyRestaurant": "My restaurant",
   "navLogout": "Logout",
   "navLogoutError": "Logout failed. Please try again.",
+  "navMenuToggle": "Toggle menu",
+  "navMenuClose": "Close",
+  "navMenuDescription": "Navigation menu",
+  "navLogoAlt": "Logo",
 
   "splashHeadline": "Reservation App",
   "splashSubtitle": "Book, manage, and explore your favorite restaurants seamlessly.",
