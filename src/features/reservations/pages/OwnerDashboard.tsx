@@ -7,6 +7,7 @@ import { ReservationView, SEARCH_MAX_LENGTH } from "@/constants";
 import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useOwnerReservationsQuery, useResolveReservationMutation } from "@/features/reservations/queries";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -28,6 +29,8 @@ const SEARCH_DEBOUNCE_MS = 300;
  *   customer's first name, last name or email). Previous rows stay visible while a new search loads.
  * - Tab counts come from each query's `total`, not from the number of loaded rows.
  * - Actions: Allows marking reservations as 'completed' or 'no-show'.
+ * - Errors: a first-page failure shows inside the failing tab with a Retry button; header, search and
+ *   the other tab stay usable.
  */
 export default function OwnerDashboard() {
   const { t } = useTranslation();
@@ -52,6 +55,22 @@ export default function OwnerDashboard() {
   }
 
   function renderTable(query: UseInfiniteQueryResult<PagedList<Reservation>, ApiError>, showActions: boolean) {
+    // Only a first-page failure replaces the tab's table; a failed *next* page keeps the loaded rows (footer retry).
+    const loadError = query.isFetchNextPageError ? null : query.error;
+    if (loadError) {
+      return (
+        <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+          <span className="text-destructive">
+            {t("reservationsLoadError", { message: resolveErrorMessage(t, loadError) })}
+          </span>
+          {/* refetch() never rejects (throwOnError is off); the query's error state drives the UI. */}
+          <Button variant="outline" size="sm" onClick={() => void query.refetch()} disabled={query.isFetching}>
+            {t("errorRetry")}
+          </Button>
+        </div>
+      );
+    }
+
     const tableReservations = query.data?.items ?? [];
     return (
       <>
@@ -89,19 +108,6 @@ export default function OwnerDashboard() {
     return (
       <div className="container mx-auto p-6 flex justify-center items-center h-[50vh]">
         <div className="animate-pulse text-muted-foreground">{t("ownerDashboardLoading")}</div>
-      </div>
-    );
-  }
-
-  // Only a first-page failure replaces the page; a failed *next* page keeps the loaded rows (footer retry).
-  const activeError = activeQuery.isFetchNextPageError ? null : activeQuery.error;
-  const historyError = historyQuery.isFetchNextPageError ? null : historyQuery.error;
-  const loadError = activeError ?? historyError;
-
-  if (loadError) {
-    return (
-      <div className="container mx-auto p-6 flex justify-center items-center h-[50vh]">
-        <div className="text-destructive">{t("reservationsLoadError", { message: resolveErrorMessage(t, loadError) })}</div>
       </div>
     );
   }
