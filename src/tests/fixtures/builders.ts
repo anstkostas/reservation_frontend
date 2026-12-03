@@ -1,6 +1,15 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Role, RESERVATION_STATUSES } from "@/constants";
-import type { ApiError, ApiResponse, Reservation, Restaurant, RestaurantPrivate, User } from "@/types/api";
+import type {
+  ApiError,
+  ApiResponse,
+  PageMeta,
+  PaginatedResponse,
+  Reservation,
+  Restaurant,
+  RestaurantPrivate,
+  User,
+} from "@/types/api";
 
 /**
  * Wraps a payload in the standard success envelope every feature `api.ts` function resolves with.
@@ -11,6 +20,18 @@ import type { ApiError, ApiResponse, Reservation, Restaurant, RestaurantPrivate,
  */
 export function createSuccessResponse<T>(data: T): ApiResponse<T> {
   return { success: true, data };
+}
+
+/**
+ * One page of a paginated list: the shared success envelope plus the pagination `meta`.
+ * Used as the resolved value of mocked paginated `api.ts` functions in infinite-query hook tests.
+ *
+ * @param {T[]} items - The page's rows, placed under `data`.
+ * @param {PageMeta} meta - `nextCursor`, `hasMore` and `total` for this page.
+ * @returns {PaginatedResponse<T>} `{ success: true, data: items, meta }`.
+ */
+export function createPageResponse<T>(items: T[], meta: PageMeta): PaginatedResponse<T> {
+  return { ...createSuccessResponse(items), meta };
 }
 
 export function createTestUser(overrides: Partial<User> = {}): User {

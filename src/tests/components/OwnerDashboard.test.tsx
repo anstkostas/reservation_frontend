@@ -21,8 +21,8 @@ vi.mock("@/features/reservations/queries", () => ({
 /** From DOMAIN.md: "trimmed and capped at 100 characters". */
 const DOMAIN_SEARCH_CAP = 100;
 
-// The page reads only these fields. There is no typed builder for an infinite-query result
-// (see TODO.md "move createPageResponse into builders.ts"), so a minimal stub is cast to the hook's type.
+// The page reads only these fields. builders.ts has no typed builder for an infinite-query result
+// (only createQuerySuccessResult for plain queries), so a minimal stub is cast to the hook's type.
 const emptyOwnerReservationsResult = {
   data: { items: [], total: 0 },
   isLoading: false,

@@ -35,12 +35,11 @@ import {
 import type {
   ApiError,
   ApiResponse,
-  PageMeta,
-  PaginatedResponse,
   Restaurant,
   RestaurantPrivate,
 } from "@/types/api";
 import {
+  createPageResponse,
   createSuccessResponse,
   createTestRestaurant,
   createTestRestaurantPrivate,
@@ -64,11 +63,6 @@ const mockUpdateOwnRestaurant = vi.mocked(updateOwnRestaurant);
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 let queryClient: QueryClient;
-
-/** One page of a paginated list: the shared success envelope plus the pagination `meta`. */
-function createPageResponse(items: Restaurant[], meta: PageMeta): PaginatedResponse<Restaurant> {
-  return { ...createSuccessResponse(items), meta };
-}
 
 /** Lets pending effects and microtasks settle so a "was not called" assertion is meaningful. */
 async function flushPending(): Promise<void> {

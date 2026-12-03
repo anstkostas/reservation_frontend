@@ -36,8 +36,12 @@ import {
   useUpdateReservationMutation,
 } from "@/features/reservations/queries";
 import { RESERVATION_STATUSES, ReservationView } from "@/constants";
-import type { ApiError, ApiResponse, PageMeta, PaginatedResponse, Reservation } from "@/types/api";
-import { createSuccessResponse, createTestReservation } from "@/tests/fixtures/builders";
+import type { ApiError, ApiResponse, PaginatedResponse, Reservation } from "@/types/api";
+import {
+  createPageResponse,
+  createSuccessResponse,
+  createTestReservation,
+} from "@/tests/fixtures/builders";
 import { createQueryWrapper, createTestQueryClient } from "@/tests/fixtures/queryWrapper";
 
 vi.mock("@/features/reservations/api", () => ({
@@ -73,11 +77,6 @@ const OWNER_LIST_KEYS: QueryKey[] = [
 const apiError: ApiError = { message: "Request failed" };
 
 let queryClient: QueryClient;
-
-/** One page of a paginated list: the shared success envelope plus the pagination `meta`. */
-function createPageResponse(items: Reservation[], meta: PageMeta): PaginatedResponse<Reservation> {
-  return { ...createSuccessResponse(items), meta };
-}
 
 /** A single, final page (`hasMore: false`) holding `items`. */
 function createLastPage(items: Reservation[]): PaginatedResponse<Reservation> {
