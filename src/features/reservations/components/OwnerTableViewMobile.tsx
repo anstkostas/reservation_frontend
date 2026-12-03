@@ -94,7 +94,7 @@ export function OwnerTableViewMobile({
             </Button>
           </div>
         )}
-        {!canUpdate(reservation.scheduledAt) && (
+        {showActions && !canUpdate(reservation.scheduledAt) && (
           <div className="text-center text-xs text-muted-foreground italic pt-2 border-t">
             {t("ownerTableArrivingSoon")}
           </div>
