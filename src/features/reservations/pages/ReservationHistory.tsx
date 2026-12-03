@@ -9,7 +9,7 @@ import { ReservationDetailModal } from "@/features/reservations/components/Reser
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { CalendarDays, History, UtensilsCrossed } from "lucide-react";
-import type { Reservation } from "@/types/api";
+import type { ApiError, Reservation } from "@/types/api";
 import { resolveErrorMessage } from "@/lib/apiError";
 
 /**
@@ -22,6 +22,8 @@ import { resolveErrorMessage } from "@/lib/apiError";
  * - Each tab loads further pages as its `InfiniteScrollControls` sentinel scrolls into view.
  * - Interaction: Clicking a card opens `ReservationDetailModal`.
  * - Empty States: Displays specific messaging/actions (e.g., "Book a Table") when lists are empty.
+ * - Errors: a first-page failure shows inside the failing tab with a Retry button; the title and the
+ *   other tab stay usable.
  */
 export default function ReservationHistory() {
   const { t } = useTranslation();
@@ -41,18 +43,9 @@ export default function ReservationHistory() {
     );
   }
 
-  // Only a first-page failure replaces the page; a failed *next* page keeps the loaded cards (footer retry).
+  // Only a first-page failure replaces a tab's cards; a failed *next* page keeps the loaded cards (footer retry).
   const upcomingError = upcomingQuery.isFetchNextPageError ? null : upcomingQuery.error;
   const historyError = historyQuery.isFetchNextPageError ? null : historyQuery.error;
-  const loadError = upcomingError ?? historyError;
-
-  if (loadError) {
-    return (
-      <div className="p-8 text-center text-red-500">
-        {t("reservationsLoadError", { message: resolveErrorMessage(t, loadError) })}
-      </div>
-    );
-  }
 
   const upcoming = upcomingQuery.data?.items ?? [];
   const history = historyQuery.data?.items ?? [];
@@ -85,7 +78,13 @@ export default function ReservationHistory() {
         </TabsList>
 
         <TabsContent value="upcoming">
-          {upcoming.length === 0 ? (
+          {upcomingError ? (
+            <TabLoadError
+              error={upcomingError}
+              onRetry={() => void upcomingQuery.refetch()}
+              isRetrying={upcomingQuery.isFetching}
+            />
+          ) : upcoming.length === 0 ? (
             <EmptyState />
           ) : (
             <>
@@ -105,7 +104,13 @@ export default function ReservationHistory() {
         </TabsContent>
 
         <TabsContent value="history">
-          {history.length === 0 ? (
+          {historyError ? (
+            <TabLoadError
+              error={historyError}
+              onRetry={() => void historyQuery.refetch()}
+              isRetrying={historyQuery.isFetching}
+            />
+          ) : history.length === 0 ? (
             <div className="text-center py-12 border-2 border-dashed rounded-lg bg-muted/50">
               <p className="text-muted-foreground">{t("reservationHistoryEmptyPastDetail")}</p>
             </div>
@@ -137,6 +142,25 @@ export default function ReservationHistory() {
         open={isModalOpen}
         onOpenChange={setIsModalOpen}
       />
+    </div>
+  );
+}
+
+interface TabLoadErrorProps {
+  error: ApiError;
+  /** Fire-and-forget: refetch() never rejects (throwOnError is off); the query's error state drives the UI. */
+  onRetry: () => void;
+  isRetrying: boolean;
+}
+
+function TabLoadError({ error, onRetry, isRetrying }: TabLoadErrorProps) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+      <span className="text-destructive">{t("reservationsLoadError", { message: resolveErrorMessage(t, error) })}</span>
+      <Button variant="outline" size="sm" onClick={onRetry} disabled={isRetrying}>
+        {t("errorRetry")}
+      </Button>
     </div>
   );
 }
