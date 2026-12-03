@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Search, CalendarDays, History } from "lucide-react";
 import { toast } from "sonner";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
-import { ReservationView } from "@/constants";
+import { ReservationView, SEARCH_MAX_LENGTH } from "@/constants";
 import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useOwnerReservationsQuery, useResolveReservationMutation } from "@/features/reservations/queries";
@@ -119,6 +119,7 @@ export default function OwnerDashboard() {
             placeholder={t("ownerDashboardSearchHint")}
             className="pl-8"
             value={searchTerm}
+            maxLength={SEARCH_MAX_LENGTH}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>

@@ -9,6 +9,12 @@ export const PAGE_SIZE = {
 } as const;
 
 /**
+ * Longest owner search term the backend accepts (`PAGINATION.MAX_SEARCH_LENGTH`); a longer one is a 400.
+ * Set as the input's `maxLength` so the request can never fail, since the dashboard's error view hides the search box.
+ */
+export const SEARCH_MAX_LENGTH = 100;
+
+/**
  * Server-side reservation tab filter (`view` query param).
  * - Upcoming: status `active` — includes past active reservations the owner has not resolved yet; soonest first.
  * - History: every non-active status; newest first.
