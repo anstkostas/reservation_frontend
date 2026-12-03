@@ -7,6 +7,8 @@ import NavbarSheet from "./components/NavbarSheet";
 import NavbarDropdownMenu from "./components/NavbarDropdownMenu";
 import LanguageToggle from "./components/LanguageToggle";
 import { useTranslation } from "react-i18next";
+import { resolveErrorMessage } from "@/lib/apiError";
+import type { ApiError } from "@/types/api";
 
 /**
  * Global navigation bar.
@@ -28,7 +30,8 @@ export default function Navbar() {
       await logoutAsync();
       navigate("/");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Logout failed. Please try again.");
+      // apiFetch always rejects with a normalized ApiError (a plain object, not an Error instance).
+      toast.error(resolveErrorMessage(t, err as ApiError) || t("navLogoutError"));
     }
   };
 
