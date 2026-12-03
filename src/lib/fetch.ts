@@ -105,7 +105,8 @@ export async function apiFetch<T>(endpoint: string, { method = "GET", body, head
     return res.json() as Promise<T>;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
-      throw { message: "Request timed out. Please try again." };
+      // The code lets resolveErrorMessage localize it (errors.REQUEST_TIMEOUT); the message is the English fallback.
+      throw { message: "Request timed out. Please try again.", code: "REQUEST_TIMEOUT" };
     }
     // Normalize backend or network error into a consistent ApiError shape
     const normalizedError = await normalizeApiError(err);

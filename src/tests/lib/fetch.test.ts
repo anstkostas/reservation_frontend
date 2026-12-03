@@ -106,8 +106,10 @@ describe("apiFetch", () => {
       const fetchPromise = apiFetch("/restaurants", { timeout: 5_000 });
       vi.advanceTimersByTime(5_001);
 
+      // code: TODO.md issue "request-timeout message is never translated" — the code is what gets localized.
       await expect(fetchPromise).rejects.toEqual({
         message: "Request timed out. Please try again.",
+        code: "REQUEST_TIMEOUT",
       });
     });
   });
