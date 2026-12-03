@@ -249,6 +249,8 @@
     "RESERVATION_TIME_CONFLICT": "You already have a reservation within 4 hours of this time. Please choose another time.",
     "RESERVATION_OWNER_NO_RESTAURANT": "Your account has no restaurant assigned.",
     "RESTAURANT_NOT_FOUND": "Restaurant not found.",
+    "RESTAURANT_OWNER_ONLY": "Only restaurant owners can perform this action.",
+    "RESTAURANT_NONE_FOR_OWNER": "Your account has no restaurant assigned.",
     "USER_EMAIL_EXISTS": "An account with this email already exists.",
     "USER_OWNER_RESTAURANT_REQUIRED": "Please select a restaurant to manage.",
     "RESTAURANT_ALREADY_OWNED": "This restaurant already has an owner.",

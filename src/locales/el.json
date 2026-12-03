@@ -249,6 +249,8 @@
     "RESERVATION_TIME_CONFLICT": "Έχετε ήδη κράτηση εντός 4 ωρών από αυτή την ώρα. Παρακαλώ επιλέξτε άλλη ώρα.",
     "RESERVATION_OWNER_NO_RESTAURANT": "Ο λογαριασμός σας δεν έχει ανατεθεί εστιατόριο.",
     "RESTAURANT_NOT_FOUND": "Το εστιατόριο δεν βρέθηκε.",
+    "RESTAURANT_OWNER_ONLY": "Μόνο ιδιοκτήτες εστιατορίων μπορούν να εκτελέσουν αυτή την ενέργεια.",
+    "RESTAURANT_NONE_FOR_OWNER": "Ο λογαριασμός σας δεν έχει ανατεθεί εστιατόριο.",
     "USER_EMAIL_EXISTS": "Υπάρχει ήδη λογαριασμός με αυτό το email.",
     "USER_OWNER_RESTAURANT_REQUIRED": "Παρακαλώ επιλέξτε εστιατόριο για διαχείριση.",
     "RESTAURANT_ALREADY_OWNED": "Αυτό το εστιατόριο έχει ήδη ιδιοκτήτη.",
