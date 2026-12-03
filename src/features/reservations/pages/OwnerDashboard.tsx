@@ -57,7 +57,7 @@ export default function OwnerDashboard() {
       <>
         <div className="hidden md:block rounded-md border">
           <OwnerTableViewTabletDesktop
-            activeReservations={tableReservations}
+            reservations={tableReservations}
             canUpdate={canUpdate}
             handleResolve={handleResolve}
             resolveMutation={resolveMutation}
@@ -67,7 +67,7 @@ export default function OwnerDashboard() {
 
         <div className="md:hidden space-y-4">
           <OwnerTableViewMobile
-            activeReservations={tableReservations}
+            reservations={tableReservations}
             canUpdate={canUpdate}
             handleResolve={handleResolve}
             resolveMutation={resolveMutation}

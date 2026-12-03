@@ -7,7 +7,7 @@ import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import type { Reservation, ReservationStatus } from "@/types/api";
 
 interface Props {
-  activeReservations: Reservation[];
+  reservations: Reservation[];
   canUpdate: (scheduledAt: string) => boolean;
   handleResolve: (id: string, status: ReservationStatus) => void;
   resolveMutation: { isPending: boolean };
@@ -19,18 +19,18 @@ interface Props {
  *
  * Logic:
  * - Renders a list of Cards instead of a table.
- * - Displays active reservations with "Complete" or "No-show" actions if the reservation time has arrived.
+ * - Displays reservations, with "Complete" or "No-show" actions if the reservation time has arrived.
  * - Handles empty state rendering.
  */
 export function OwnerTableViewMobile({
-  activeReservations,
+  reservations,
   canUpdate,
   handleResolve,
   resolveMutation,
   showActions,
 }: Props) {
   const { t } = useTranslation();
-  if (activeReservations.length === 0) {
+  if (reservations.length === 0) {
     return (
       <>
         <div className="text-center p-8 border rounded-md text-muted-foreground bg-muted/10">
@@ -40,44 +40,44 @@ export function OwnerTableViewMobile({
     );
   }
 
-  return activeReservations.map((activeReservation) => (
-    <Card key={activeReservation.id} className="overflow-hidden">
+  return reservations.map((reservation) => (
+    <Card key={reservation.id} className="overflow-hidden">
       <CardContent className="p-4 space-y-4">
         <div className="flex justify-between items-start">
           <div>
             <div className="font-semibold text-lg">
-              {activeReservation.customer?.firstname} {activeReservation.customer?.lastname}
+              {reservation.customer?.firstname} {reservation.customer?.lastname}
             </div>
-            <div className="text-sm text-muted-foreground">{activeReservation.customer?.email}</div>
+            <div className="text-sm text-muted-foreground">{reservation.customer?.email}</div>
           </div>
-          <ReservationStatusBadge status={activeReservation.status} />
+          <ReservationStatusBadge status={reservation.status} />
         </div>
 
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div className="flex items-center gap-2 p-2 rounded-md bg-muted/50">
             <Calendar className="h-4 w-4 text-primary" />
             <span className="font-medium">
-              {format(new Date(activeReservation.scheduledAt), "MMM d, yyyy")}
+              {format(new Date(reservation.scheduledAt), "MMM d, yyyy")}
             </span>
           </div>
           <div className="flex items-center gap-2 p-2 rounded-md bg-muted/50">
             <Clock className="h-4 w-4 text-primary" />
             <span className="font-medium">
-              {format(new Date(activeReservation.scheduledAt), "HH:mm")}
+              {format(new Date(reservation.scheduledAt), "HH:mm")}
             </span>
           </div>
           <div className="flex items-center gap-2 p-2 rounded-md bg-muted/50 col-span-2">
             <Users className="h-4 w-4 text-primary" />
-            <span className="font-medium">{t("ownerMobilePeopleLabel", { count: activeReservation.people })}</span>
+            <span className="font-medium">{t("ownerMobilePeopleLabel", { count: reservation.people })}</span>
           </div>
         </div>
 
-        {showActions && canUpdate(activeReservation.scheduledAt) && (
+        {showActions && canUpdate(reservation.scheduledAt) && (
           <div className="pt-2 flex flex-wrap justify-evenly gap-3">
             <Button
               variant="outline"
               className="w-32.5 text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200"
-              onClick={() => handleResolve(activeReservation.id, "completed")}
+              onClick={() => handleResolve(reservation.id, "completed")}
               disabled={resolveMutation.isPending}
             >
               <CheckCircle2 className="mr-2 h-4 w-4" />
@@ -86,7 +86,7 @@ export function OwnerTableViewMobile({
             <Button
               variant="outline"
               className="w-32.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
-              onClick={() => handleResolve(activeReservation.id, "no-show")}
+              onClick={() => handleResolve(reservation.id, "no-show")}
               disabled={resolveMutation.isPending}
             >
               <XCircle className="h-4 w-4" />
@@ -94,7 +94,7 @@ export function OwnerTableViewMobile({
             </Button>
           </div>
         )}
-        {!canUpdate(activeReservation.scheduledAt) && (
+        {!canUpdate(reservation.scheduledAt) && (
           <div className="text-center text-xs text-muted-foreground italic pt-2 border-t">
             {t("ownerTableArrivingSoon")}
           </div>

@@ -14,7 +14,7 @@ import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import type { Reservation, ReservationStatus } from "@/types/api";
 
 interface Props {
-  activeReservations: Reservation[];
+  reservations: Reservation[];
   canUpdate: (scheduledAt: string) => boolean;
   handleResolve: (id: string, status: ReservationStatus) => void;
   resolveMutation: { isPending: boolean };
@@ -30,7 +30,7 @@ interface Props {
  * - Handles empty state rendering via a full-width table row.
  */
 export function OwnerTableViewTabletDesktop({
-  activeReservations,
+  reservations,
   canUpdate,
   handleResolve,
   resolveMutation,
@@ -50,52 +50,52 @@ export function OwnerTableViewTabletDesktop({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {activeReservations.length === 0 ? (
+          {reservations.length === 0 ? (
             <TableRow>
               <TableCell colSpan={showActions ? 5 : 4} className="h-24 text-center">
                 {t("ownerDashboardNoReservations")}
               </TableCell>
             </TableRow>
           ) : (
-            activeReservations.map((activeReservation) => (
-              <TableRow key={activeReservation.id}>
+            reservations.map((reservation) => (
+              <TableRow key={reservation.id}>
                 <TableCell>
                   <div className="font-medium">
-                    {activeReservation.customer?.firstname} {activeReservation.customer?.lastname}
+                    {reservation.customer?.firstname} {reservation.customer?.lastname}
                   </div>
                   <div className="text-sm text-muted-foreground">
-                    {activeReservation.customer?.email}
+                    {reservation.customer?.email}
                   </div>
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-col gap-1 text-sm">
                     <div className="flex items-center gap-2">
                       <Calendar className="h-3 w-3" />
-                      {format(new Date(activeReservation.scheduledAt), "MMM d, yyyy")}
+                      {format(new Date(reservation.scheduledAt), "MMM d, yyyy")}
                     </div>
                     <div className="flex items-center gap-2 text-muted-foreground">
                       <Clock className="h-3 w-3" />
-                      {format(new Date(activeReservation.scheduledAt), "HH:mm")}
+                      {format(new Date(reservation.scheduledAt), "HH:mm")}
                     </div>
                   </div>
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Users className="h-4 w-4 text-muted-foreground" />
-                    {activeReservation.people}
+                    {reservation.people}
                   </div>
                 </TableCell>
                 <TableCell>
-                  <ReservationStatusBadge status={activeReservation.status} />
+                  <ReservationStatusBadge status={reservation.status} />
                 </TableCell>
                 <TableCell className="text-right">
                   {showActions &&
-                    (canUpdate(activeReservation.scheduledAt) ? (
+                    (canUpdate(reservation.scheduledAt) ? (
                       <div className="flex justify-end gap-2">
                         <Button
                           variant="outline"
                           className="w-32.5 text-green-600 hover:text-green-700 hover:bg-green-50"
-                          onClick={() => handleResolve(activeReservation.id, "completed")}
+                          onClick={() => handleResolve(reservation.id, "completed")}
                           disabled={resolveMutation.isPending}
                         >
                           <CheckCircle2 className="mr-2 h-4 w-4" />
@@ -104,7 +104,7 @@ export function OwnerTableViewTabletDesktop({
                         <Button
                           variant="outline"
                           className="w-32.5 text-red-600 hover:text-red-700 hover:bg-red-50"
-                          onClick={() => handleResolve(activeReservation.id, "no-show")}
+                          onClick={() => handleResolve(reservation.id, "no-show")}
                           disabled={resolveMutation.isPending}
                         >
                           <XCircle className="h-4 w-4" />
