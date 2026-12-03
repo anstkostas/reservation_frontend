@@ -34,7 +34,9 @@ export default function Navbar() {
 
   return (
     <nav className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60">
-      <div className="container flex h-16 mx-auto items-center justify-between px-4">
+      {/* Equal 1fr side columns keep the middle link centered on the screen, whatever the side groups' widths.
+          Below md the middle link is display:none (not a grid item), so two columns are enough. */}
+      <div className="container grid h-16 mx-auto items-center grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] px-4">
         <div className="flex items-center gap-2">
           <NavbarSheet />
           <Link
@@ -57,7 +59,7 @@ export default function Navbar() {
           </Link>
         </div>
 
-        <div className="flex items-center gap-2 md:gap-4">
+        <div className="flex items-center justify-self-end gap-2 md:gap-4">
           <LanguageToggle />
           {currentUser ? (
             <NavbarDropdownMenu
