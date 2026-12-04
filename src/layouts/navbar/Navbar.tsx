@@ -1,4 +1,4 @@
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/features/auth/useAuth";
 import { Button } from "@/components/ui/button";
 import { UtensilsCrossed } from "lucide-react";
@@ -53,13 +53,16 @@ export default function Navbar() {
         </div>
 
         <div className="hidden md:flex items-center gap-6 text-sm font-medium text-muted-foreground">
-          <Link
+          {/* NavLink is active on /restaurants and /restaurants/:id (no `end`), matching Flutter. */}
+          <NavLink
             to="/restaurants"
-            className="flex items-center gap-2 hover:text-primary transition-colors"
+            className={({ isActive }) =>
+              `flex items-center gap-2 hover:text-primary transition-colors ${isActive ? "text-primary" : ""}`
+            }
           >
             <UtensilsCrossed className="h-4 w-4" />
             {t("navRestaurants")}
-          </Link>
+          </NavLink>
         </div>
 
         <div className="flex items-center justify-self-end gap-2 md:gap-4">

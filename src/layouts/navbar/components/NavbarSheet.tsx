@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import {
   Sheet,
   SheetContent,
@@ -41,13 +41,15 @@ export default function NavbarSheet() {
           </SheetHeader>
           <div className="grid gap-4 py-4">
             <SheetClose asChild>
-              <Link
+              <NavLink
                 to="/restaurants"
-                className="flex items-center gap-2 text-lg font-medium hover:text-primary transition-colors"
+                className={({ isActive }) =>
+                  `flex items-center gap-2 text-lg font-medium hover:text-primary transition-colors ${isActive ? "text-primary" : ""}`
+                }
               >
                 <UtensilsCrossed className="h-5 w-5" />
                 {t("navRestaurants")}
-              </Link>
+              </NavLink>
             </SheetClose>
           </div>
         </SheetContent>
