@@ -145,11 +145,16 @@ export default function OwnerDashboard() {
         <TabsList className="grid w-full max-w-100 grid-cols-2 mb-8">
           <TabsTrigger value="active" className="cursor-pointer">
             <CalendarDays className="mr-2 h-4 w-4" />
-            {t("ownerDashboardTabActive", { count: activeQuery.data?.total ?? 0 })}
+            {/* No data yet (loading or failed) → no count: "(0)" would claim there are none. */}
+            {activeQuery.data
+              ? t("ownerDashboardTabActive", { count: activeQuery.data.total })
+              : t("ownerDashboardTabActiveNoCount")}
           </TabsTrigger>
           <TabsTrigger value="history" className="cursor-pointer">
             <History className="mr-2 h-4 w-4" />
-            {t("ownerDashboardTabHistory", { count: historyQuery.data?.total ?? 0 })}
+            {historyQuery.data
+              ? t("ownerDashboardTabHistory", { count: historyQuery.data.total })
+              : t("ownerDashboardTabHistoryNoCount")}
           </TabsTrigger>
         </TabsList>
 

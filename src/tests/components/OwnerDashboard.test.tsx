@@ -120,6 +120,15 @@ describe("OwnerDashboard first-page error", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the failing tab's label without a count, the loaded tab's with one", () => {
+    mockActiveTabFailure();
+    render(<OwnerDashboard />);
+
+    // "Active (0)" would claim there are no reservations; the count is unknown.
+    expect(screen.getByRole("tab", { name: i18n.t("ownerDashboardTabActiveNoCount") })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: i18n.t("ownerDashboardTabHistory", { count: 0 }) })).toBeInTheDocument();
+  });
+
   it("does not replace the tab when only a next page failed", () => {
     // TanStack sets isLoadingError only when there is no data, so a next-page failure has it false.
     mockActiveTabFailure({ data: { items: [], total: 0 }, isLoadingError: false, isFetchNextPageError: true });

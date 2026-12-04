@@ -83,6 +83,15 @@ describe("ReservationHistory first-page error", () => {
     expect(screen.getByText(i18n.t("reservationsLoadError", { message: NETWORK_ERROR.message }))).toBeInTheDocument();
   });
 
+  it("shows the failing tab's label without a count, the loaded tab's with one", () => {
+    mockUpcomingTabFailure();
+    renderPage();
+
+    // "Upcoming (0)" would claim there are no reservations; the count is unknown.
+    expect(screen.getByRole("tab", { name: i18n.t("reservationHistoryTabUpcomingNoCount") })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: i18n.t("reservationHistoryTabHistory", { count: 0 }) })).toBeInTheDocument();
+  });
+
   it("refetches the failing query when Retry is clicked", async () => {
     const refetch = mockUpcomingTabFailure();
     const user = userEvent.setup();

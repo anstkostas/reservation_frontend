@@ -69,11 +69,16 @@ export default function ReservationHistory() {
         <TabsList className="grid w-full max-w-100 grid-cols-2 mb-8">
           <TabsTrigger value="upcoming" className="cursor-pointer">
             <CalendarDays className="mr-2 h-4 w-4" />
-            {t("reservationHistoryTabUpcoming", { count: upcomingQuery.data?.total ?? 0 })}
+            {/* No data (first load failed) → no count: "(0)" would claim there are none. */}
+            {upcomingQuery.data
+              ? t("reservationHistoryTabUpcoming", { count: upcomingQuery.data.total })
+              : t("reservationHistoryTabUpcomingNoCount")}
           </TabsTrigger>
           <TabsTrigger value="history" className="cursor-pointer">
             <History className="mr-2 h-4 w-4" />
-            {t("reservationHistoryTabHistory", { count: historyQuery.data?.total ?? 0 })}
+            {historyQuery.data
+              ? t("reservationHistoryTabHistory", { count: historyQuery.data.total })
+              : t("reservationHistoryTabHistoryNoCount")}
           </TabsTrigger>
         </TabsList>
 
