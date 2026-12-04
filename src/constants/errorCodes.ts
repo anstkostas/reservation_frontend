@@ -47,3 +47,17 @@ export const ERROR_CODES = {
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
+
+/**
+ * Codes the client sets itself when a request never got a backend answer — no backend equivalent,
+ * so they stay out of ERROR_CODES (which mirrors the backend list). Translated like any code,
+ * via `errors.<code>` in the locale files.
+ */
+export const CLIENT_ERROR_CODES = {
+  /** lib/fetch.ts: the request was aborted by its timeout. */
+  REQUEST_TIMEOUT: "REQUEST_TIMEOUT",
+  /** lib/apiError.ts: network failure while the browser reports being offline. */
+  NO_INTERNET: "NO_INTERNET",
+  /** lib/apiError.ts: network failure while online (server down, wrong URL, CORS). */
+  SERVER_UNREACHABLE: "SERVER_UNREACHABLE",
+} as const;

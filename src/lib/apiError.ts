@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { CLIENT_ERROR_CODES } from "@/constants";
 import type { ApiError, ApiErrorDetail } from "@/types/api";
 
 /**
@@ -33,7 +34,7 @@ export async function normalizeApiError(error: unknown): Promise<ApiError> {
   // TypeError = genuine network failure (offline or server unreachable); AbortError is caught by
   // apiFetch before reaching here, so TypeError is safe to treat as a connection error
   if (error instanceof TypeError) {
-    const code = navigator.onLine ? "SERVER_UNREACHABLE" : "NO_INTERNET";
+    const code = navigator.onLine ? CLIENT_ERROR_CODES.SERVER_UNREACHABLE : CLIENT_ERROR_CODES.NO_INTERNET;
     return { message: error.message, code };
   }
 

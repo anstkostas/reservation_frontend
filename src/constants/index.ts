@@ -1,5 +1,5 @@
 export { Role } from "./auth";
-export { ERROR_CODES } from "./errorCodes";
+export { CLIENT_ERROR_CODES, ERROR_CODES } from "./errorCodes";
 export type { ErrorCode } from "./errorCodes";
 export { PAGE_SIZE, ReservationView, SEARCH_MAX_LENGTH } from "./pagination";
 export {

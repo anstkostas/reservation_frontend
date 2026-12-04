@@ -1,3 +1,4 @@
+import { CLIENT_ERROR_CODES } from "@/constants";
 import { normalizeApiError } from "./apiError";
 import { notifySessionExpired } from "./authEvents";
 import i18n from "./i18n";
@@ -106,7 +107,7 @@ export async function apiFetch<T>(endpoint: string, { method = "GET", body, head
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
       // The code lets resolveErrorMessage localize it (errors.REQUEST_TIMEOUT); the message is the English fallback.
-      throw { message: "Request timed out. Please try again.", code: "REQUEST_TIMEOUT" };
+      throw { message: "Request timed out. Please try again.", code: CLIENT_ERROR_CODES.REQUEST_TIMEOUT };
     }
     // Normalize backend or network error into a consistent ApiError shape
     const normalizedError = await normalizeApiError(err);
