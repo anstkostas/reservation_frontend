@@ -60,4 +60,6 @@ export const CLIENT_ERROR_CODES = {
   NO_INTERNET: "NO_INTERNET",
   /** lib/apiError.ts: network failure while online (server down, wrong URL, CORS). */
   SERVER_UNREACHABLE: "SERVER_UNREACHABLE",
+  /** lib/apiError.ts: the caught value or the error response body carried no usable message. */
+  UNKNOWN_ERROR: "UNKNOWN_ERROR",
 } as const;

@@ -4,13 +4,16 @@
  * Covers: normalizeApiError — Response with full payload (message + code + array details);
  *   Response with message only; Response with non-array details treats details as undefined;
  *   Response with null/missing message returns "An error occurred";
- *   Response with non-JSON body (json() rejects) returns "An error occurred";
+ *   Response with non-JSON body (json() rejects) returns the generic fallback (code UNKNOWN_ERROR);
  *   TypeError + navigator.onLine=false returns NO_INTERNET code;
  *   TypeError + navigator.onLine=true returns SERVER_UNREACHABLE code;
  *   already-normalized object with message + code + array details;
  *   already-normalized object with message only;
  *   already-normalized object with non-array details treats details as undefined;
- *   null and primitive string return "An unexpected error occurred" fallback.
+ *   null and primitive string return the generic fallback.
+ *   Generic fallback (oracle: TODO.md "React: generic error fallback is English-only" — a client code
+ *   with `errors.<code>` keys in en + el) = { message: "An unexpected error occurred", code: "UNKNOWN_ERROR" };
+ *   it resolves to the Greek text with the real i18n instance in `el` and the English text in `en`.
  *   resolveErrorMessage — returns translated string when key found in locale;
  *   falls back to error.message when translation key is missing (t returns key);
  *   falls back to error.message when error has no code.
@@ -21,7 +24,7 @@
  *   `code` / `details` optional) — true for message-only and full shapes and for an Error
  *   instance; false for null, undefined, a string, an object without message, a non-string message.
  *   toApiError — returns an ApiError unchanged (same reference); non-ApiError values become
- *   { message: "An unexpected error occurred" } (the same fallback normalizeApiError uses).
+ *   the generic fallback (the same one normalizeApiError uses).
  * Not yet covered: none — all reachable branches covered.
  * Possible expansions: Response body that is valid JSON null (data?.message = undefined → same fallback);
  *   TypeError with non-"Failed to fetch" message strings; already-normalized object where
@@ -31,6 +34,7 @@
 import { vi } from "vitest";
 import type { TFunction } from "i18next";
 import type { ApiError, ApiErrorDetail } from "@/types/api";
+import i18n from "@/lib/i18n";
 import {
   isApiError,
   normalizeApiError,
@@ -41,6 +45,9 @@ import {
 
 /** Minimal TFunction stub — source casts t to (k: string) => string internally. */
 const makeT = (fn: (key: string) => string) => fn as unknown as TFunction;
+
+/** Spec value (TODO.md), written out rather than imported so the test can't drift with the source. */
+const GENERIC_FALLBACK: ApiError = { message: "An unexpected error occurred", code: "UNKNOWN_ERROR" };
 
 describe("normalizeApiError", () => {
   describe("Response (fetch failure)", () => {
@@ -89,10 +96,10 @@ describe("normalizeApiError", () => {
       expect(await normalizeApiError(response)).toEqual({ message: "An error occurred" });
     });
 
-    it("returns 'An error occurred' when the response body is not valid JSON", async () => {
+    it("returns the generic fallback when the response body is not valid JSON", async () => {
       const response = new Response("not-json", { status: 500 });
 
-      expect(await normalizeApiError(response)).toEqual({ message: "An error occurred" });
+      expect(await normalizeApiError(response)).toEqual(GENERIC_FALLBACK);
     });
   });
 
@@ -148,13 +155,11 @@ describe("normalizeApiError", () => {
 
   describe("fallback (unknown error type)", () => {
     it("returns generic fallback for null", async () => {
-      expect(await normalizeApiError(null)).toEqual({ message: "An unexpected error occurred" });
+      expect(await normalizeApiError(null)).toEqual(GENERIC_FALLBACK);
     });
 
     it("returns generic fallback for a plain string", async () => {
-      expect(await normalizeApiError("something went wrong")).toEqual({
-        message: "An unexpected error occurred",
-      });
+      expect(await normalizeApiError("something went wrong")).toEqual(GENERIC_FALLBACK);
     });
   });
 });
@@ -237,6 +242,15 @@ describe("toApiError", () => {
     ["a string", "boom"],
     ["an object without message", { code: "X" }],
   ])("returns the generic error for %s", (_label, value) => {
-    expect(toApiError(value)).toEqual({ message: "An unexpected error occurred" });
+    expect(toApiError(value)).toEqual(GENERIC_FALLBACK);
+  });
+});
+
+describe("generic fallback localization", () => {
+  it.each([
+    ["el", "Παρουσιάστηκε απρόσμενο σφάλμα. Παρακαλώ δοκιμάστε ξανά."],
+    ["en", "An unexpected error occurred. Please try again."],
+  ])("resolves to the %s locale text", (lng, expected) => {
+    expect(resolveErrorMessage(i18n.getFixedT(lng), toApiError(null))).toBe(expected);
   });
 });

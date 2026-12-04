@@ -2,8 +2,15 @@ import type { TFunction } from "i18next";
 import { CLIENT_ERROR_CODES } from "@/constants";
 import type { ApiError, ApiErrorDetail } from "@/types/api";
 
-/** English fallback for a thrown value that carries no usable message. */
-const GENERIC_ERROR_MESSAGE = "An unexpected error occurred";
+/**
+ * Fallback for an error that carries no usable message. The code lets `resolveErrorMessage`
+ * localize it; the English message is only seen if the locale key is missing.
+ * Return copies (`{ ...GENERIC_ERROR }`) so no caller can mutate the shared object.
+ */
+const GENERIC_ERROR: ApiError = {
+  message: "An unexpected error occurred",
+  code: CLIENT_ERROR_CODES.UNKNOWN_ERROR,
+};
 
 /**
  * Type guard for the `ApiError` shape: a non-null object with a string `message`.
@@ -27,20 +34,21 @@ export function isApiError(value: unknown): value is ApiError {
  * Synchronous counterpart of `normalizeApiError` for catch blocks and toast callbacks.
  *
  * @param {unknown} error - The caught value.
- * @returns {ApiError} `error` itself, or `{ message: GENERIC_ERROR_MESSAGE }`.
+ * @returns {ApiError} `error` itself, or a copy of `GENERIC_ERROR` (code `UNKNOWN_ERROR`).
  */
 export function toApiError(error: unknown): ApiError {
-  return isApiError(error) ? error : { message: GENERIC_ERROR_MESSAGE };
+  return isApiError(error) ? error : { ...GENERIC_ERROR };
 }
 
 /**
  * Normalizes any thrown error into a consistent `ApiError` shape.
  *
  * Handles four error forms:
- * - A raw `Response` object (thrown by `apiFetch` when `res.ok` is false) — parsed as JSON.
+ * - A raw `Response` object (thrown by `apiFetch` when `res.ok` is false) — parsed as JSON;
+ *   a non-JSON body gets the generic fallback (code `UNKNOWN_ERROR`).
  * - A `TypeError` (thrown by fetch on network failure) — sets NO_INTERNET or SERVER_UNREACHABLE code.
  * - An object with a `message` property (already-normalized or custom errors).
- * - Anything else — returns a generic fallback message.
+ * - Anything else — returns the generic fallback (code `UNKNOWN_ERROR`).
  *
  * @param {unknown} error - The raw thrown value to normalize.
  * @returns {Promise<ApiError>} Normalized error object.
@@ -58,7 +66,8 @@ export async function normalizeApiError(error: unknown): Promise<ApiError> {
           : undefined,
       };
     } catch {
-      return { message: "An error occurred" };
+      // Body isn't JSON (e.g. a proxy's HTML error page), so there is no backend message to show.
+      return { ...GENERIC_ERROR };
     }
   }
 
@@ -79,8 +88,7 @@ export async function normalizeApiError(error: unknown): Promise<ApiError> {
     };
   }
 
-  // Fallback
-  return { message: GENERIC_ERROR_MESSAGE };
+  return { ...GENERIC_ERROR };
 }
 
 /**

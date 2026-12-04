@@ -270,6 +270,7 @@
     "VALIDATION_ERROR": "Please check the form for errors.",
     "NO_INTERNET": "No internet connection. Please check your network.",
     "SERVER_UNREACHABLE": "Could not reach the server. Please try again later.",
-    "REQUEST_TIMEOUT": "Request timed out. Please try again."
+    "REQUEST_TIMEOUT": "Request timed out. Please try again.",
+    "UNKNOWN_ERROR": "An unexpected error occurred. Please try again."
   }
 }
