@@ -218,6 +218,7 @@
   "reservationHistoryLoading": "Loading your reservations...",
   "ownerDashboardLoading": "Loading dashboard...",
   "reservationsLoadError": "Error loading reservations: {{message}}",
+  "reservationsRefreshError": "Couldn't refresh reservations: {{message}}. Showing the last loaded data.",
 
   "reservationCanceledSnackbar": "Reservation canceled.",
   "reservationCancelError": "Failed to cancel reservation.",

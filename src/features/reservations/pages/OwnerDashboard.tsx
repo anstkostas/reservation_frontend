@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OwnerTableViewMobile } from "@/features/reservations/components/OwnerTableViewMobile";
 import { OwnerTableViewTabletDesktop } from "@/features/reservations/components/OwnerTableViewTabletDesktop";
+import { TabRefreshError } from "@/features/reservations/components/TabRefreshError";
 import type { ApiError, PagedList, Reservation, ReservationStatus } from "@/types/api";
 import { resolveErrorMessage } from "@/lib/apiError";
 
@@ -29,8 +30,9 @@ const SEARCH_DEBOUNCE_MS = 300;
  *   customer's first name, last name or email). Previous rows stay visible while a new search loads.
  * - Tab counts come from each query's `total`, not from the number of loaded rows.
  * - Actions: Allows marking reservations as 'completed' or 'no-show'.
- * - Errors: a first-page failure shows inside the failing tab with a Retry button; header, search and
- *   the other tab stay usable.
+ * - Errors: a failure with no rows loaded shows inside the failing tab with a Retry button; header, search
+ *   and the other tab stay usable. A failed background refetch keeps the loaded rows and shows an inline
+ *   note with Retry above them. A failed next page keeps the rows and retries from the footer.
  */
 export default function OwnerDashboard() {
   const { t } = useTranslation();
@@ -55,13 +57,13 @@ export default function OwnerDashboard() {
   }
 
   function renderTable(query: UseInfiniteQueryResult<PagedList<Reservation>, ApiError>, showActions: boolean) {
-    // Only a first-page failure replaces the tab's table; a failed *next* page keeps the loaded rows (footer retry).
-    const loadError = query.isFetchNextPageError ? null : query.error;
-    if (loadError) {
+    // Replace the table only when there are no rows to show. A refetch that fails while rows exist
+    // (isRefetchError) keeps them with a note; a failed *next* page keeps them with a footer retry.
+    if (query.isLoadingError) {
       return (
         <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
           <span className="text-destructive">
-            {t("reservationsLoadError", { message: resolveErrorMessage(t, loadError) })}
+            {t("reservationsLoadError", { message: resolveErrorMessage(t, query.error) })}
           </span>
           {/* refetch() never rejects (throwOnError is off); the query's error state drives the UI. */}
           <Button variant="outline" size="sm" onClick={() => void query.refetch()} disabled={query.isFetching}>
@@ -74,6 +76,14 @@ export default function OwnerDashboard() {
     const tableReservations = query.data?.items ?? [];
     return (
       <>
+        {query.isRefetchError && (
+          <TabRefreshError
+            error={query.error}
+            onRetry={() => void query.refetch()}
+            isRetrying={query.isFetching}
+          />
+        )}
+
         <div className="hidden md:block rounded-md border">
           <OwnerTableViewTabletDesktop
             reservations={tableReservations}

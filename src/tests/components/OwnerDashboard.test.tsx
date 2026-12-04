@@ -7,6 +7,8 @@
  *   First-page error (oracle: TODO.md issue "owner dashboard error view hides the whole page"): header and
  *   search stay visible, the error shows inside the failing tab with a Retry that refetches that query, and
  *   a failed *next* page does not replace the tab.
+ *   Refetch error (oracle: TODO.md issue "React: a failed background refetch hides a loaded table"): the
+ *   loaded rows stay visible, an inline refresh note shows above them, and its Retry refetches the query.
  * Not yet covered: tabs and counts, loading view, History-tab error (Radix renders only the active tab),
  *   debounced search wiring, resolve actions, table rendering.
  */
@@ -17,6 +19,7 @@ import { ReservationView } from "@/constants";
 import i18n from "@/lib/i18n";
 import OwnerDashboard from "@/features/reservations/pages/OwnerDashboard";
 import { useOwnerReservationsQuery, useResolveReservationMutation } from "@/features/reservations/queries";
+import { createTestReservation } from "@/tests/fixtures/builders";
 
 vi.mock("@/features/reservations/queries", () => ({
   useOwnerReservationsQuery: vi.fn(),
@@ -32,6 +35,8 @@ const emptyOwnerReservationsResult = {
   data: { items: [], total: 0 },
   isLoading: false,
   error: null,
+  isLoadingError: false,
+  isRefetchError: false,
   isFetchNextPageError: false,
   hasNextPage: false,
   isFetchingNextPage: false,
@@ -80,6 +85,7 @@ describe("OwnerDashboard first-page error", () => {
       ...emptyOwnerReservationsResult,
       data: undefined,
       error: NETWORK_ERROR,
+      isLoadingError: true,
       isFetching: false,
       refetch,
       ...overrides,
@@ -115,11 +121,63 @@ describe("OwnerDashboard first-page error", () => {
   });
 
   it("does not replace the tab when only a next page failed", () => {
-    mockActiveTabFailure({ data: { items: [], total: 0 }, isFetchNextPageError: true });
+    // TanStack sets isLoadingError only when there is no data, so a next-page failure has it false.
+    mockActiveTabFailure({ data: { items: [], total: 0 }, isLoadingError: false, isFetchNextPageError: true });
     render(<OwnerDashboard />);
 
     expect(
       screen.queryByText(i18n.t("reservationsLoadError", { message: NETWORK_ERROR.message }))
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("OwnerDashboard refetch error with loaded rows", () => {
+  const NETWORK_ERROR = { message: "Network request failed" };
+  const loadedReservation = createTestReservation({
+    customer: { id: "customer-1", firstname: "Kept", lastname: "Row", email: "kept@example.com" },
+  });
+
+  /** The Active query has rows loaded, then a background refetch fails. Returns its refetch. */
+  function mockActiveTabRefetchFailure(): ReturnType<typeof vi.fn> {
+    const refetch = vi.fn();
+    const refetchFailedResult = {
+      ...emptyOwnerReservationsResult,
+      data: { items: [loadedReservation], total: 1 },
+      error: NETWORK_ERROR,
+      isRefetchError: true,
+      isFetching: false,
+      refetch,
+    } as unknown as ReturnType<typeof useOwnerReservationsQuery>;
+    vi.mocked(useOwnerReservationsQuery).mockImplementation(({ view }) =>
+      view === ReservationView.Upcoming ? refetchFailedResult : emptyOwnerReservationsResult
+    );
+    return refetch;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useResolveReservationMutation).mockReturnValue(idleResolveMutation);
+  });
+
+  it("keeps the loaded rows and shows the refresh note instead of the error view", () => {
+    mockActiveTabRefetchFailure();
+    render(<OwnerDashboard />);
+
+    // Desktop and mobile layouts both render in jsdom (CSS hides one), so the row appears twice.
+    expect(screen.getAllByText("kept@example.com").length).toBeGreaterThan(0);
+    expect(screen.getByText(i18n.t("reservationsRefreshError", { message: NETWORK_ERROR.message }))).toBeInTheDocument();
+    expect(
+      screen.queryByText(i18n.t("reservationsLoadError", { message: NETWORK_ERROR.message }))
+    ).not.toBeInTheDocument();
+  });
+
+  it("refetches the query when the note's Retry is clicked", async () => {
+    const refetch = mockActiveTabRefetchFailure();
+    const user = userEvent.setup();
+    render(<OwnerDashboard />);
+
+    await user.click(screen.getByRole("button", { name: i18n.t("errorRetry") }));
+
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -218,6 +218,7 @@
   "reservationHistoryLoading": "Φόρτωση κρατήσεών σας...",
   "ownerDashboardLoading": "Φόρτωση πίνακα ελέγχου...",
   "reservationsLoadError": "Σφάλμα φόρτωσης κρατήσεων: {{message}}",
+  "reservationsRefreshError": "Αποτυχία ανανέωσης κρατήσεων: {{message}}. Εμφανίζονται τα τελευταία δεδομένα που φορτώθηκαν.",
 
   "reservationCanceledSnackbar": "Η κράτηση ακυρώθηκε.",
   "reservationCancelError": "Αποτυχία ακύρωσης κράτησης.",

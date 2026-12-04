@@ -6,6 +6,7 @@ import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
 import { useMyReservationsQuery } from "@/features/reservations/queries";
 import { ReservationCard } from "@/features/reservations/components/ReservationCard";
 import { ReservationDetailModal } from "@/features/reservations/components/ReservationDetailModal";
+import { TabRefreshError } from "@/features/reservations/components/TabRefreshError";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { CalendarDays, History, UtensilsCrossed } from "lucide-react";
@@ -22,8 +23,9 @@ import { resolveErrorMessage } from "@/lib/apiError";
  * - Each tab loads further pages as its `InfiniteScrollControls` sentinel scrolls into view.
  * - Interaction: Clicking a card opens `ReservationDetailModal`.
  * - Empty States: Displays specific messaging/actions (e.g., "Book a Table") when lists are empty.
- * - Errors: a first-page failure shows inside the failing tab with a Retry button; the title and the
- *   other tab stay usable.
+ * - Errors: a failure with no cards loaded shows inside the failing tab with a Retry button; the title and
+ *   the other tab stay usable. A failed background refetch keeps the loaded cards and shows an inline note
+ *   with Retry above them. A failed next page keeps the cards and retries from the footer.
  */
 export default function ReservationHistory() {
   const { t } = useTranslation();
@@ -43,10 +45,8 @@ export default function ReservationHistory() {
     );
   }
 
-  // Only a first-page failure replaces a tab's cards; a failed *next* page keeps the loaded cards (footer retry).
-  const upcomingError = upcomingQuery.isFetchNextPageError ? null : upcomingQuery.error;
-  const historyError = historyQuery.isFetchNextPageError ? null : historyQuery.error;
-
+  // A tab's cards are replaced only when none are loaded (isLoadingError). A refetch that fails while cards
+  // exist (isRefetchError) keeps them with a note; a failed *next* page keeps them with a footer retry.
   const upcoming = upcomingQuery.data?.items ?? [];
   const history = historyQuery.data?.items ?? [];
 
@@ -78,9 +78,16 @@ export default function ReservationHistory() {
         </TabsList>
 
         <TabsContent value="upcoming">
-          {upcomingError ? (
+          {upcomingQuery.isRefetchError && (
+            <TabRefreshError
+              error={upcomingQuery.error}
+              onRetry={() => void upcomingQuery.refetch()}
+              isRetrying={upcomingQuery.isFetching}
+            />
+          )}
+          {upcomingQuery.isLoadingError ? (
             <TabLoadError
-              error={upcomingError}
+              error={upcomingQuery.error}
               onRetry={() => void upcomingQuery.refetch()}
               isRetrying={upcomingQuery.isFetching}
             />
@@ -104,9 +111,16 @@ export default function ReservationHistory() {
         </TabsContent>
 
         <TabsContent value="history">
-          {historyError ? (
+          {historyQuery.isRefetchError && (
+            <TabRefreshError
+              error={historyQuery.error}
+              onRetry={() => void historyQuery.refetch()}
+              isRetrying={historyQuery.isFetching}
+            />
+          )}
+          {historyQuery.isLoadingError ? (
             <TabLoadError
-              error={historyError}
+              error={historyQuery.error}
               onRetry={() => void historyQuery.refetch()}
               isRetrying={historyQuery.isFetching}
             />

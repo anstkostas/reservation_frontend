@@ -4,6 +4,8 @@
  * Oracle: TODO.md issue "customer reservations error view hides the whole page" — the title and the Book
  *   button stay visible, the error shows inside the failing tab, and Retry refetches that query.
  * Covers: Upcoming-tab first-page failure keeps the page chrome; Retry calls the failing query's refetch.
+ *   Refetch error (oracle: TODO.md issue "React: a failed background refetch hides a loaded table"): the
+ *   loaded cards stay visible, an inline refresh note shows above them, and its Retry refetches the query.
  * Not yet covered: History-tab error (Radix renders only the active tab), loading view, tab counts,
  *   empty states, card click → modal.
  */
@@ -15,6 +17,7 @@ import { ReservationView } from "@/constants";
 import i18n from "@/lib/i18n";
 import ReservationHistory from "@/features/reservations/pages/ReservationHistory";
 import { useMyReservationsQuery } from "@/features/reservations/queries";
+import { createTestReservation } from "@/tests/fixtures/builders";
 
 vi.mock("@/features/reservations/queries", () => ({
   useMyReservationsQuery: vi.fn(),
@@ -33,6 +36,8 @@ const emptyMyReservationsResult = {
   isLoading: false,
   isFetching: false,
   error: null,
+  isLoadingError: false,
+  isRefetchError: false,
   isFetchNextPageError: false,
   hasNextPage: false,
   isFetchingNextPage: false,
@@ -47,6 +52,7 @@ function mockUpcomingTabFailure(): ReturnType<typeof vi.fn> {
     ...emptyMyReservationsResult,
     data: undefined,
     error: NETWORK_ERROR,
+    isLoadingError: true,
     refetch,
   } as unknown as ReturnType<typeof useMyReservationsQuery>;
   vi.mocked(useMyReservationsQuery).mockImplementation((view) =>
@@ -79,6 +85,49 @@ describe("ReservationHistory first-page error", () => {
 
   it("refetches the failing query when Retry is clicked", async () => {
     const refetch = mockUpcomingTabFailure();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: i18n.t("errorRetry") }));
+
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The Upcoming query has cards loaded, then a background refetch fails. Returns its refetch. */
+function mockUpcomingTabRefetchFailure(): ReturnType<typeof vi.fn> {
+  const refetch = vi.fn();
+  const refetchFailedResult = {
+    ...emptyMyReservationsResult,
+    data: { items: [createTestReservation({ restaurantName: "Kept Restaurant" })], total: 1 },
+    error: NETWORK_ERROR,
+    isRefetchError: true,
+    refetch,
+  } as unknown as ReturnType<typeof useMyReservationsQuery>;
+  vi.mocked(useMyReservationsQuery).mockImplementation((view) =>
+    view === ReservationView.Upcoming ? refetchFailedResult : emptyMyReservationsResult
+  );
+  return refetch;
+}
+
+describe("ReservationHistory refetch error with loaded cards", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("keeps the loaded cards and shows the refresh note instead of the error view", () => {
+    mockUpcomingTabRefetchFailure();
+    renderPage();
+
+    expect(screen.getByText("Kept Restaurant")).toBeInTheDocument();
+    expect(screen.getByText(i18n.t("reservationsRefreshError", { message: NETWORK_ERROR.message }))).toBeInTheDocument();
+    expect(
+      screen.queryByText(i18n.t("reservationsLoadError", { message: NETWORK_ERROR.message }))
+    ).not.toBeInTheDocument();
+  });
+
+  it("refetches the query when the note's Retry is clicked", async () => {
+    const refetch = mockUpcomingTabRefetchFailure();
     const user = userEvent.setup();
     renderPage();
 
