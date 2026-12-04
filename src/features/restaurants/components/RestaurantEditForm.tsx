@@ -5,8 +5,8 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useUpdateRestaurantMutation } from "@/features/restaurants/queries";
 import { createRestaurantEditSchema, type RestaurantEditFormValues } from "@/features/restaurants/schemas";
-import { resolveErrorMessage, resolveDetailMessage } from "@/lib/apiError";
-import type { ApiError, RestaurantPrivate } from "@/types/api";
+import { resolveErrorMessage, resolveDetailMessage, toApiError } from "@/lib/apiError";
+import type { RestaurantPrivate } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -86,7 +86,7 @@ export function RestaurantEditForm({ restaurant, onCancel, onSaved }: Props) {
         toast.error(res.message || t("restaurantEditError"));
       }
     } catch (err) {
-      const apiError = err as ApiError;
+      const apiError = toApiError(err);
       const details = apiError.details;
       if (details && details.length > 0) {
         let hasUnmapped = false;

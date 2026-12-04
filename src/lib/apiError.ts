@@ -2,6 +2,37 @@ import type { TFunction } from "i18next";
 import { CLIENT_ERROR_CODES } from "@/constants";
 import type { ApiError, ApiErrorDetail } from "@/types/api";
 
+/** English fallback for a thrown value that carries no usable message. */
+const GENERIC_ERROR_MESSAGE = "An unexpected error occurred";
+
+/**
+ * Type guard for the `ApiError` shape: a non-null object with a string `message`.
+ * Only `message` is checked — `code` and `details` are optional in `ApiError`.
+ *
+ * @param {unknown} value - Any value, typically a caught error.
+ * @returns {boolean} True if `value` can be used as an `ApiError`.
+ */
+export function isApiError(value: unknown): value is ApiError {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "message" in value &&
+    typeof (value as { message: unknown }).message === "string"
+  );
+}
+
+/**
+ * Converts a caught value to an `ApiError` without assuming its type: returns it unchanged if it
+ * already has the `ApiError` shape (what `apiFetch` always throws), otherwise a generic error.
+ * Synchronous counterpart of `normalizeApiError` for catch blocks and toast callbacks.
+ *
+ * @param {unknown} error - The caught value.
+ * @returns {ApiError} `error` itself, or `{ message: GENERIC_ERROR_MESSAGE }`.
+ */
+export function toApiError(error: unknown): ApiError {
+  return isApiError(error) ? error : { message: GENERIC_ERROR_MESSAGE };
+}
+
 /**
  * Normalizes any thrown error into a consistent `ApiError` shape.
  *
@@ -49,7 +80,7 @@ export async function normalizeApiError(error: unknown): Promise<ApiError> {
   }
 
   // Fallback
-  return { message: "An unexpected error occurred" };
+  return { message: GENERIC_ERROR_MESSAGE };
 }
 
 /**

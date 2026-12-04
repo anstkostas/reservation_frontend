@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { useOwnRestaurantQuery } from "@/features/restaurants/queries";
 import { RestaurantEditForm } from "@/features/restaurants/components/RestaurantEditForm";
 import { resolveErrorMessage } from "@/lib/apiError";
-import type { ApiError } from "@/types/api";
 
 /**
  * Owner page to edit their own restaurant.
@@ -31,7 +30,7 @@ export default function RestaurantEdit() {
       <div className="container mx-auto p-6 flex justify-center items-center h-[50vh]">
         <div className="text-destructive">
           {t("restaurantEditLoadError", {
-            message: error ? resolveErrorMessage(t, error as ApiError) : t("genericError"),
+            message: error ? resolveErrorMessage(t, error) : t("genericError"),
           })}
         </div>
       </div>

@@ -5,8 +5,7 @@ import { createSignupSchema } from "@/features/auth/schemas";
 import type { SignupFormValues } from "@/features/auth/schemas";
 import { useAuth } from "@/features/auth/useAuth";
 import { useTranslation } from "react-i18next";
-import type { ApiError } from "@/types/api";
-import { resolveErrorMessage, resolveDetailMessage } from "@/lib/apiError";
+import { resolveErrorMessage, resolveDetailMessage, toApiError } from "@/lib/apiError";
 // Cross-feature import: unowned restaurants are only used in the signup flow, so the query lives in restaurants but is consumed here
 import { useUnownedRestaurantsQuery } from "@/features/restaurants/queries";
 import { Button } from "@/components/ui/button";
@@ -79,7 +78,7 @@ export default function SignupForm({ onSwitchToLogin }: SignupFormProps) {
         restaurantId: data.isOwner ? data.restaurantId : null,
       });
     } catch (err) {
-      const error = err as ApiError;
+      const error = toApiError(err);
       console.error("[LOG] SignupForm.onSubmit:", error.message);
       if (error.details?.length) {
         error.details.forEach((detail) => {

@@ -7,8 +7,7 @@ import NavbarSheet from "./components/NavbarSheet";
 import NavbarDropdownMenu from "./components/NavbarDropdownMenu";
 import LanguageToggle from "./components/LanguageToggle";
 import { useTranslation } from "react-i18next";
-import { resolveErrorMessage } from "@/lib/apiError";
-import type { ApiError } from "@/types/api";
+import { isApiError, resolveErrorMessage } from "@/lib/apiError";
 
 /**
  * Global navigation bar.
@@ -30,8 +29,9 @@ export default function Navbar() {
       await logoutAsync();
       navigate("/");
     } catch (err) {
-      // apiFetch always rejects with a normalized ApiError (a plain object, not an Error instance).
-      toast.error(resolveErrorMessage(t, err as ApiError) || t("navLogoutError"));
+      // apiFetch rejects with a normalized ApiError (a plain object, not an Error instance); anything
+      // else falls back to the localized message.
+      toast.error((isApiError(err) && resolveErrorMessage(t, err)) || t("navLogoutError"));
     }
   };
 

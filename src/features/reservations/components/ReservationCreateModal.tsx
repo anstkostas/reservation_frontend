@@ -5,8 +5,7 @@ import { format } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useCreateReservationMutation } from "@/features/reservations/queries";
-import { resolveErrorMessage } from "@/lib/apiError";
-import type { ApiError } from "@/types/api";
+import { resolveErrorMessage, toApiError } from "@/lib/apiError";
 import { createReservationSchema, type ReservationFormValues } from "@/features/reservations/schemas";
 import { Button } from "@/components/ui/button";
 import {
@@ -69,7 +68,7 @@ export function ReservationCreateModal({ restaurantId, restaurantName, open, onO
         toast.error(res.message || t("reservationCreateError"));
       }
     } catch (err) {
-      toast.error(resolveErrorMessage(t, err as ApiError));
+      toast.error(resolveErrorMessage(t, toApiError(err)));
     }
   };
 

@@ -17,6 +17,11 @@
  *   resolveDetailMessage — returns translated string when key found;
  *   falls back to detail.message when key missing;
  *   falls back to detail.message when detail has no code.
+ *   isApiError (oracle: the ApiError interface in types/api.ts — `message: string` required,
+ *   `code` / `details` optional) — true for message-only and full shapes and for an Error
+ *   instance; false for null, undefined, a string, an object without message, a non-string message.
+ *   toApiError — returns an ApiError unchanged (same reference); non-ApiError values become
+ *   { message: "An unexpected error occurred" } (the same fallback normalizeApiError uses).
  * Not yet covered: none — all reachable branches covered.
  * Possible expansions: Response body that is valid JSON null (data?.message = undefined → same fallback);
  *   TypeError with non-"Failed to fetch" message strings; already-normalized object where
@@ -27,9 +32,11 @@ import { vi } from "vitest";
 import type { TFunction } from "i18next";
 import type { ApiError, ApiErrorDetail } from "@/types/api";
 import {
+  isApiError,
   normalizeApiError,
   resolveErrorMessage,
   resolveDetailMessage,
+  toApiError,
 } from "@/lib/apiError";
 
 /** Minimal TFunction stub — source casts t to (k: string) => string internally. */
@@ -195,5 +202,41 @@ describe("resolveDetailMessage", () => {
     const detail: ApiErrorDetail = { field: "time", message: "Required" };
 
     expect(resolveDetailMessage(t, detail)).toBe("Required");
+  });
+});
+
+describe("isApiError", () => {
+  it.each([
+    ["a message-only error", { message: "Server error" }],
+    ["a full error", { message: "Invalid", code: "VALIDATION_ERROR", details: [{ field: "time", message: "Required" }] }],
+    ["an Error instance (has a string message)", new Error("boom")],
+  ])("returns true for %s", (_label, value) => {
+    expect(isApiError(value)).toBe(true);
+  });
+
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["a string", "Server error"],
+    ["an object without message", { code: "VALIDATION_ERROR" }],
+    ["an object with a non-string message", { message: 42 }],
+  ])("returns false for %s", (_label, value) => {
+    expect(isApiError(value)).toBe(false);
+  });
+});
+
+describe("toApiError", () => {
+  it("returns an ApiError unchanged", () => {
+    const error: ApiError = { message: "Slot full", code: "RESERVATION_SLOT_FULL" };
+
+    expect(toApiError(error)).toBe(error);
+  });
+
+  it.each([
+    ["null", null],
+    ["a string", "boom"],
+    ["an object without message", { code: "X" }],
+  ])("returns the generic error for %s", (_label, value) => {
+    expect(toApiError(value)).toEqual({ message: "An unexpected error occurred" });
   });
 });

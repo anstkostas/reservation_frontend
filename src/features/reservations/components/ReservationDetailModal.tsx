@@ -29,8 +29,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CalendarIcon, Clock, Loader2, Users, MapPin, Phone } from "lucide-react";
 import { createReservationSchema, type ReservationFormValues } from "@/features/reservations/schemas";
-import type { ApiError, Reservation, ReservationStatus } from "@/types/api";
-import { resolveErrorMessage } from "@/lib/apiError";
+import type { Reservation, ReservationStatus } from "@/types/api";
+import { resolveErrorMessage, toApiError } from "@/lib/apiError";
 
 /** Maps every reservation status to a Shadcn Badge variant. */
 const STATUS_BADGE_VARIANT = {
@@ -126,7 +126,7 @@ export function ReservationDetailModal({ reservation, open, onOpenChange }: Prop
       toast.success(res.message || t("reservationCanceledSnackbar"));
       onOpenChange(false);
     } catch (err) {
-      toast.error(resolveErrorMessage(t, err as ApiError));
+      toast.error(resolveErrorMessage(t, toApiError(err)));
     }
   };
 
@@ -142,7 +142,7 @@ export function ReservationDetailModal({ reservation, open, onOpenChange }: Prop
       toast.success(res.message || t("reservationUpdatedSnackbar"));
       setIsEditing(false);
     } catch (err) {
-      toast.error(resolveErrorMessage(t, err as ApiError));
+      toast.error(resolveErrorMessage(t, toApiError(err)));
       console.error("[LOG] ReservationDetailModal.onSubmit:", err instanceof Error ? err.stack : String(err));
     }
   };

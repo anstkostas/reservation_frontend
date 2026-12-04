@@ -5,8 +5,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { useTranslation } from "react-i18next";
 import { createLoginSchema } from "@/features/auth/schemas";
 import type { LoginFormValues } from "@/features/auth/schemas";
-import type { ApiError } from "@/types/api";
-import { resolveErrorMessage, resolveDetailMessage } from "@/lib/apiError";
+import { resolveErrorMessage, resolveDetailMessage, toApiError } from "@/lib/apiError";
 import { Button } from "@/components/ui/button";
 import { EmailFormField, PasswordFormField } from "@/components/FormFields";
 import { Form } from "@/components/ui/form";
@@ -52,7 +51,7 @@ export default function LoginForm({ onSwitchToSignup }: LoginFormProps) {
       await loginAsync(data);
       reset({ password: "" });
     } catch (err) {
-      const error = err as ApiError;
+      const error = toApiError(err);
       console.error("[LOG] LoginForm.onSubmit:", error.message);
       if (error.details?.length) {
         error.details.forEach((detail) => {
