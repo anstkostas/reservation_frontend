@@ -6,12 +6,12 @@ import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
 import { useMyReservationsQuery } from "@/features/reservations/queries";
 import { ReservationCard } from "@/features/reservations/components/ReservationCard";
 import { ReservationDetailModal } from "@/features/reservations/components/ReservationDetailModal";
+import { TabLoadError } from "@/features/reservations/components/TabLoadError";
 import { TabRefreshError } from "@/features/reservations/components/TabRefreshError";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { CalendarDays, History, UtensilsCrossed } from "lucide-react";
-import type { ApiError, Reservation } from "@/types/api";
-import { resolveErrorMessage } from "@/lib/apiError";
+import type { Reservation } from "@/types/api";
 
 /**
  * Customer "My Reservations" Page.
@@ -161,25 +161,6 @@ export default function ReservationHistory() {
         open={isModalOpen}
         onOpenChange={setIsModalOpen}
       />
-    </div>
-  );
-}
-
-interface TabLoadErrorProps {
-  error: ApiError;
-  /** Fire-and-forget: refetch() never rejects (throwOnError is off); the query's error state drives the UI. */
-  onRetry: () => void;
-  isRetrying: boolean;
-}
-
-function TabLoadError({ error, onRetry, isRetrying }: TabLoadErrorProps) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
-      <span className="text-destructive">{t("reservationsLoadError", { message: resolveErrorMessage(t, error) })}</span>
-      <Button variant="outline" size="sm" onClick={onRetry} disabled={isRetrying}>
-        {t("errorRetry")}
-      </Button>
     </div>
   );
 }

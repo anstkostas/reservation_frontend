@@ -7,15 +7,14 @@ import { ReservationView, SEARCH_MAX_LENGTH } from "@/constants";
 import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useOwnerReservationsQuery, useResolveReservationMutation } from "@/features/reservations/queries";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OwnerTableViewMobile } from "@/features/reservations/components/OwnerTableViewMobile";
 import { OwnerTableViewTabletDesktop } from "@/features/reservations/components/OwnerTableViewTabletDesktop";
+import { TabLoadError } from "@/features/reservations/components/TabLoadError";
 import { TabRefreshError } from "@/features/reservations/components/TabRefreshError";
 import type { ApiError, PagedList, Reservation, ReservationStatus } from "@/types/api";
-import { resolveErrorMessage } from "@/lib/apiError";
 
 /** Owner search waits this long after the last keystroke before querying the server. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -61,15 +60,7 @@ export default function OwnerDashboard() {
     // (isRefetchError) keeps them with a note; a failed *next* page keeps them with a footer retry.
     if (query.isLoadingError) {
       return (
-        <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
-          <span className="text-destructive">
-            {t("reservationsLoadError", { message: resolveErrorMessage(t, query.error) })}
-          </span>
-          {/* refetch() never rejects (throwOnError is off); the query's error state drives the UI. */}
-          <Button variant="outline" size="sm" onClick={() => void query.refetch()} disabled={query.isFetching}>
-            {t("errorRetry")}
-          </Button>
-        </div>
+        <TabLoadError error={query.error} onRetry={() => void query.refetch()} isRetrying={query.isFetching} />
       );
     }
 
