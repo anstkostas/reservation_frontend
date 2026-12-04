@@ -12,6 +12,7 @@
   "navMenuClose": "Κλείσιμο",
   "navMenuDescription": "Μενού πλοήγησης",
   "navLogoAlt": "Λογότυπο",
+  "navUserMenu": "Μενού χρήστη",
 
   "splashHeadline": "Εφαρμογή Κρατήσεων",
   "splashSubtitle": "Κάντε κράτηση, διαχειριστείτε και εξερευνήστε τα αγαπημένα σας εστιατόρια.",
@@ -231,6 +232,7 @@
 
   "languageSelectorEnglish": "Αγγλικά",
   "languageSelectorGreek": "Ελληνικά",
+  "languageSelectorLabel": "Επιλογή γλώσσας",
 
   "errors": {
     "AUTH_INVALID_CREDENTIALS": "Λάθος email ή κωδικός πρόσβασης",

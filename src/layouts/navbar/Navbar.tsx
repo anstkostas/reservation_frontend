@@ -47,7 +47,7 @@ export default function Navbar() {
             className="flex items-center gap-2 font-bold text-xl tracking-tight hover:opacity-80 transition-opacity"
           >
             <span className="hidden md:block">
-              <img src="/vite.svg" alt="Logo" className="h-6 w-6 inline mr-2" />
+              <img src="/vite.svg" alt={t("navLogoAlt")} className="h-6 w-6 inline mr-2" />
             </span>
           </Link>
         </div>

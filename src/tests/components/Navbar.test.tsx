@@ -50,7 +50,7 @@ async function clickLogout(): Promise<void> {
       <Navbar />
     </MemoryRouter>
   );
-  await user.click(screen.getByRole("button", { name: "User menu" }));
+  await user.click(screen.getByRole("button", { name: i18n.t("navUserMenu") }));
   await user.click(await screen.findByRole("menuitem", { name: i18n.t("navLogout") }));
 }
 

@@ -32,7 +32,7 @@ export default function LanguageToggle() {
           variant="ghost"
           size="icon"
           className="h-9 w-9 text-lg"
-          aria-label="Language selector"
+          aria-label={t("languageSelectorLabel")}
         >
           {current.flag}
         </Button>

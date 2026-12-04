@@ -12,6 +12,7 @@
   "navMenuClose": "Close",
   "navMenuDescription": "Navigation menu",
   "navLogoAlt": "Logo",
+  "navUserMenu": "User menu",
 
   "splashHeadline": "Reservation App",
   "splashSubtitle": "Book, manage, and explore your favorite restaurants seamlessly.",
@@ -231,6 +232,7 @@
 
   "languageSelectorEnglish": "English",
   "languageSelectorGreek": "Greek",
+  "languageSelectorLabel": "Language selector",
 
   "errors": {
     "AUTH_INVALID_CREDENTIALS": "Invalid email or password",
