@@ -9,10 +9,14 @@
  *   a failed *next* page does not replace the tab.
  *   Refetch error (oracle: TODO.md issue "React: a failed background refetch hides a loaded table"): the
  *   loaded rows stay visible, an inline refresh note shows above them, and its Retry refetches the query.
+ *   Resolve error toast (oracle: auto-resolve-stale-reservations plan §Phase 2 step 5 — the
+ *   RESERVATION_OUTSIDE_RESOLVE_WINDOW message): the toast shows the localized per-code text, not the
+ *   backend's English message.
  * Not yet covered: tabs and counts, loading view, History-tab error (Radix renders only the active tab),
- *   debounced search wiring, resolve actions, table rendering.
+ *   debounced search wiring, resolve success toast, table rendering.
  */
 import { render, screen } from "@testing-library/react";
+import { toast } from "sonner";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { ReservationView } from "@/constants";
@@ -25,6 +29,9 @@ vi.mock("@/features/reservations/queries", () => ({
   useOwnerReservationsQuery: vi.fn(),
   useResolveReservationMutation: vi.fn(),
 }));
+
+// Only toast.promise is used by the page; capture its options to call the error formatter directly.
+vi.mock("sonner", () => ({ toast: { promise: vi.fn() } }));
 
 /** From DOMAIN.md: "trimmed and capped at 100 characters". */
 const DOMAIN_SEARCH_CAP = 100;
@@ -188,5 +195,45 @@ describe("OwnerDashboard refetch error with loaded rows", () => {
     await user.click(screen.getByRole("button", { name: i18n.t("errorRetry") }));
 
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("OwnerDashboard resolve error toast", () => {
+  // Inside the 24h resolve window, so the Complete buttons render.
+  const resolvableReservation = createTestReservation({
+    scheduledAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useOwnerReservationsQuery).mockImplementation(({ view }) =>
+      view === ReservationView.Upcoming
+        ? ({
+            ...emptyOwnerReservationsResult,
+            data: { items: [resolvableReservation], total: 1 },
+          } as unknown as ReturnType<typeof useOwnerReservationsQuery>)
+        : emptyOwnerReservationsResult
+    );
+    vi.mocked(useResolveReservationMutation).mockReturnValue(idleResolveMutation);
+  });
+
+  it("shows the localized message for the error code, not the backend's English text", async () => {
+    const user = userEvent.setup();
+    render(<OwnerDashboard />);
+
+    // Desktop and mobile layouts both render in jsdom, so take the first Complete button.
+    await user.click(screen.getAllByRole("button", { name: /Complete/ })[0]);
+
+    const options = vi.mocked(toast.promise).mock.calls[0][1] as unknown as {
+      error: (err: unknown) => string;
+    };
+    const message = options.error({
+      message: "Reservations can only be resolved between their scheduled time and 24 hours after",
+      code: "RESERVATION_OUTSIDE_RESOLVE_WINDOW",
+    });
+
+    expect(message).toBe(
+      "This reservation can only be resolved within 24 hours of its scheduled time."
+    );
   });
 });

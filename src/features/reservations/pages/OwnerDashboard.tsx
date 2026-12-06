@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OwnerTableViewMobile } from "@/features/reservations/components/OwnerTableViewMobile";
 import { OwnerTableViewTabletDesktop } from "@/features/reservations/components/OwnerTableViewTabletDesktop";
 import { TabLoadError } from "@/features/reservations/components/TabLoadError";
-import { isApiError } from "@/lib/apiError";
+import { isApiError, resolveErrorMessage } from "@/lib/apiError";
 import { TabRefreshError } from "@/features/reservations/components/TabRefreshError";
 import { getResolveWindow } from "@/features/reservations/resolveWindow";
 import type { ApiError, PagedList, Reservation, ReservationStatus } from "@/types/api";
@@ -50,7 +50,8 @@ export default function OwnerDashboard() {
     toast.promise(resolveMutation.mutateAsync({ id, status }), {
       loading: t("ownerResolveLoading"),
       success: (data) => data.message || t("ownerResolvedSnackbar"),
-      error: (err) => (isApiError(err) && err.message) || t("ownerResolveError"),
+      // per-code translation (e.g. outside the resolve window), English server message as fallback
+      error: (err) => (isApiError(err) && resolveErrorMessage(t, err)) || t("ownerResolveError"),
     });
   };
 
