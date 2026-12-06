@@ -11,11 +11,12 @@ import {
 import { Calendar, Clock, Users, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReservationStatusBadge } from "./ReservationStatusBadge";
+import { RESOLVE_WINDOW, type ResolveWindow } from "@/constants";
 import type { Reservation, ReservationStatus } from "@/types/api";
 
 interface Props {
   reservations: Reservation[];
-  canUpdate: (scheduledAt: string) => boolean;
+  getResolveWindow: (scheduledAt: string) => ResolveWindow;
   handleResolve: (id: string, status: ReservationStatus) => void;
   resolveMutation: { isPending: boolean };
   showActions: boolean;
@@ -26,12 +27,13 @@ interface Props {
  *
  * Logic:
  * - Renders a full data table with customer, date/time, party size, and status columns.
- * - Displays "Complete" and "No-show" action buttons when the reservation time has arrived.
+ * - Displays "Complete" and "No-show" action buttons while the resolve window is open;
+ *   "Arriving soon" before it, "Auto-completing" after it.
  * - Handles empty state rendering via a full-width table row.
  */
 export function OwnerTableViewTabletDesktop({
   reservations,
-  canUpdate,
+  getResolveWindow,
   handleResolve,
   resolveMutation,
   showActions,
@@ -90,7 +92,7 @@ export function OwnerTableViewTabletDesktop({
                 </TableCell>
                 <TableCell className="text-right">
                   {showActions &&
-                    (canUpdate(reservation.scheduledAt) ? (
+                    (getResolveWindow(reservation.scheduledAt) === RESOLVE_WINDOW.OPEN ? (
                       <div className="flex justify-end gap-2">
                         <Button
                           variant="outline"
@@ -112,7 +114,11 @@ export function OwnerTableViewTabletDesktop({
                         </Button>
                       </div>
                     ) : (
-                      <span className="text-xs text-muted-foreground italic">{t("ownerTableArrivingSoon")}</span>
+                      <span className="text-xs text-muted-foreground italic">
+                        {getResolveWindow(reservation.scheduledAt) === RESOLVE_WINDOW.NOT_YET
+                          ? t("ownerTableArrivingSoon")
+                          : t("ownerTableAutoCompleting")}
+                      </span>
                     ))}
                 </TableCell>
               </TableRow>

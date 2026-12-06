@@ -143,6 +143,7 @@
   "ownerTableMarkCompleted": "Mark as completed",
   "ownerTableMarkNoShow": "Mark as no-show",
   "ownerTableArrivingSoon": "Arriving soon",
+  "ownerTableAutoCompleting": "Auto-completing",
 
   "ownerMobileComplete": "Complete",
   "ownerMobileNoShow": "No-show",
@@ -260,6 +261,7 @@
     "RESERVATION_TIME_INVALID": "Please choose a valid time within the booking window.",
     "RESERVATION_TIME_CONFLICT": "You already have a reservation within 4 hours of this time. Please choose another time.",
     "RESERVATION_OWNER_NO_RESTAURANT": "Your account has no restaurant assigned.",
+    "RESERVATION_OUTSIDE_RESOLVE_WINDOW": "This reservation can only be resolved within 24 hours of its scheduled time.",
     "RESTAURANT_NOT_FOUND": "Restaurant not found.",
     "RESTAURANT_OWNER_ONLY": "Only restaurant owners can perform this action.",
     "RESTAURANT_NONE_FOR_OWNER": "Your account has no restaurant assigned.",

@@ -143,6 +143,7 @@
   "ownerTableMarkCompleted": "Σημείωση ως ολοκληρωμένη",
   "ownerTableMarkNoShow": "Σημείωση ως no-show",
   "ownerTableArrivingSoon": "Φτάνει σύντομα",
+  "ownerTableAutoCompleting": "Ολοκληρώνεται αυτόματα",
 
   "ownerMobileComplete": "Ολοκλήρωση",
   "ownerMobileNoShow": "No-show",
@@ -260,6 +261,7 @@
     "RESERVATION_TIME_INVALID": "Παρακαλώ επιλέξτε έγκυρη ώρα εντός του παραθύρου κρατήσεων.",
     "RESERVATION_TIME_CONFLICT": "Έχετε ήδη κράτηση εντός 4 ωρών από αυτή την ώρα. Παρακαλώ επιλέξτε άλλη ώρα.",
     "RESERVATION_OWNER_NO_RESTAURANT": "Ο λογαριασμός σας δεν έχει ανατεθεί εστιατόριο.",
+    "RESERVATION_OUTSIDE_RESOLVE_WINDOW": "Η κράτηση μπορεί να ολοκληρωθεί μόνο εντός 24 ωρών από την ώρα της.",
     "RESTAURANT_NOT_FOUND": "Το εστιατόριο δεν βρέθηκε.",
     "RESTAURANT_OWNER_ONLY": "Μόνο ιδιοκτήτες εστιατορίων μπορούν να εκτελέσουν αυτή την ενέργεια.",
     "RESTAURANT_NONE_FOR_OWNER": "Ο λογαριασμός σας δεν έχει ανατεθεί εστιατόριο.",

@@ -5,5 +5,8 @@ export { PAGE_SIZE, ReservationView, SEARCH_MAX_LENGTH } from "./pagination";
 export {
   RESERVATION_BOOKING_WINDOW_MONTHS,
   RESERVATION_MIN_BUFFER_MINUTES,
+  RESERVATION_RESOLVE_GRACE_HOURS,
   RESERVATION_STATUSES,
+  RESOLVE_WINDOW,
 } from "./reservation";
+export type { ResolveWindow } from "./reservation";

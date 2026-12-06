@@ -15,6 +15,7 @@ import { OwnerTableViewTabletDesktop } from "@/features/reservations/components/
 import { TabLoadError } from "@/features/reservations/components/TabLoadError";
 import { isApiError } from "@/lib/apiError";
 import { TabRefreshError } from "@/features/reservations/components/TabRefreshError";
+import { getResolveWindow } from "@/features/reservations/resolveWindow";
 import type { ApiError, PagedList, Reservation, ReservationStatus } from "@/types/api";
 
 /** Owner search waits this long after the last keystroke before querying the server. */
@@ -29,7 +30,8 @@ const SEARCH_DEBOUNCE_MS = 300;
  * - Search: the trimmed input is debounced, then sent as `search` to both tabs (every word must match the
  *   customer's first name, last name or email). Previous rows stay visible while a new search loads.
  * - Tab counts come from each query's `total`, not from the number of loaded rows.
- * - Actions: Allows marking reservations as 'completed' or 'no-show'.
+ * - Actions: Allows marking reservations as 'completed' or 'no-show' — only inside the 24h resolve window
+ *   after scheduledAt (getResolveWindow); older active rows show "Auto-completing" until the server job runs.
  * - Errors: a failure with no rows loaded shows inside the failing tab with a Retry button; header, search
  *   and the other tab stay usable. A failed background refetch keeps the loaded rows and shows an inline
  *   note with Retry above them. A failed next page keeps the rows and retries from the footer.
@@ -51,10 +53,6 @@ export default function OwnerDashboard() {
       error: (err) => (isApiError(err) && err.message) || t("ownerResolveError"),
     });
   };
-
-  function canUpdate(scheduledAt: string): boolean {
-    return new Date(scheduledAt) <= new Date();
-  }
 
   function renderTable(query: UseInfiniteQueryResult<PagedList<Reservation>, ApiError>, showActions: boolean) {
     // Replace the table only when there are no rows to show. A refetch that fails while rows exist
@@ -79,7 +77,7 @@ export default function OwnerDashboard() {
         <div className="hidden md:block rounded-md border">
           <OwnerTableViewTabletDesktop
             reservations={tableReservations}
-            canUpdate={canUpdate}
+            getResolveWindow={getResolveWindow}
             handleResolve={handleResolve}
             resolveMutation={resolveMutation}
             showActions={showActions}
@@ -89,7 +87,7 @@ export default function OwnerDashboard() {
         <div className="md:hidden space-y-4">
           <OwnerTableViewMobile
             reservations={tableReservations}
-            canUpdate={canUpdate}
+            getResolveWindow={getResolveWindow}
             handleResolve={handleResolve}
             resolveMutation={resolveMutation}
             showActions={showActions}
