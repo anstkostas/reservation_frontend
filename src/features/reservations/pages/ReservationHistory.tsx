@@ -3,15 +3,21 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { ReservationView } from "@/constants";
 import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
-import { useMyReservationsQuery } from "@/features/reservations/queries";
+import { useMyBookedRestaurantsQuery, useMyReservationsQuery } from "@/features/reservations/queries";
 import { ReservationCard } from "@/features/reservations/components/ReservationCard";
 import { ReservationDetailModal } from "@/features/reservations/components/ReservationDetailModal";
 import { TabLoadError } from "@/features/reservations/components/TabLoadError";
 import { TabRefreshError } from "@/features/reservations/components/TabRefreshError";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CalendarDays, History, UtensilsCrossed } from "lucide-react";
-import type { Reservation } from "@/types/api";
+import type { BookedRestaurant, Reservation } from "@/types/api";
+
+/** Radix Select can't hold an empty value, so "All restaurants" uses this sentinel and maps to "no restaurantId". */
+const ALL_RESTAURANTS = "all";
+/** With a single booked restaurant the filter could only repeat the unfiltered list, so it starts at two (D13). */
+const MIN_RESTAURANTS_FOR_FILTER = 2;
 
 /**
  * Customer "My Reservations" Page.
@@ -21,16 +27,21 @@ import type { Reservation } from "@/types/api";
  *   The server filters and sorts each tab: Upcoming = active (soonest first), History = everything else
  *   (newest first). Tab counts come from `total`, not from the number of loaded rows.
  * - Each tab loads further pages as its `InfiniteScrollControls` sentinel scrolls into view.
+ * - Restaurant filter: a Select above the tabs, shown only when the customer has booked 2+ restaurants.
+ *   The choice is local state (not in the URL) and narrows both tabs and their counts.
  * - Interaction: Clicking a card opens `ReservationDetailModal`.
- * - Empty States: Displays specific messaging/actions (e.g., "Book a Table") when lists are empty.
+ * - Empty States: Displays specific messaging/actions (e.g., "Book a Table") when lists are empty; with a
+ *   restaurant selected, an empty tab shows a short "no reservations at this restaurant" line instead.
  * - Errors: a failure with no cards loaded shows inside the failing tab with a Retry button; the title and
  *   the other tab stay usable. A failed background refetch keeps the loaded cards and shows an inline note
  *   with Retry above them. A failed next page keeps the cards and retries from the footer.
  */
 export default function ReservationHistory() {
   const { t } = useTranslation();
-  const upcomingQuery = useMyReservationsQuery(ReservationView.Upcoming);
-  const historyQuery = useMyReservationsQuery(ReservationView.History);
+  const [restaurantId, setRestaurantId] = useState<string | undefined>(undefined);
+  const bookedRestaurantsQuery = useMyBookedRestaurantsQuery();
+  const upcomingQuery = useMyReservationsQuery(ReservationView.Upcoming, restaurantId);
+  const historyQuery = useMyReservationsQuery(ReservationView.History, restaurantId);
   const [selectedReservation, setSelectedReservation] = useState<Reservation | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -49,6 +60,8 @@ export default function ReservationHistory() {
   // exist (isRefetchError) keeps them with a note; a failed *next* page keeps them with a footer retry.
   const upcoming = upcomingQuery.data?.items ?? [];
   const history = historyQuery.data?.items ?? [];
+  // A failed restaurants request just hides the filter — the lists themselves still work unfiltered.
+  const bookedRestaurants = bookedRestaurantsQuery.data ?? [];
 
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8">
@@ -64,6 +77,10 @@ export default function ReservationHistory() {
           </Link>
         </Button>
       </div>
+
+      {bookedRestaurants.length >= MIN_RESTAURANTS_FOR_FILTER && (
+        <RestaurantFilter restaurants={bookedRestaurants} value={restaurantId} onChange={setRestaurantId} />
+      )}
 
       <Tabs defaultValue="upcoming" className="w-full">
         <TabsList className="grid w-full max-w-100 grid-cols-2 mb-8">
@@ -97,7 +114,7 @@ export default function ReservationHistory() {
               isRetrying={upcomingQuery.isFetching}
             />
           ) : upcoming.length === 0 ? (
-            <EmptyState />
+            restaurantId ? <RestaurantNoMatches /> : <EmptyState />
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -130,9 +147,13 @@ export default function ReservationHistory() {
               isRetrying={historyQuery.isFetching}
             />
           ) : history.length === 0 ? (
-            <div className="text-center py-12 border-2 border-dashed rounded-lg bg-muted/50">
-              <p className="text-muted-foreground">{t("reservationHistoryEmptyPastDetail")}</p>
-            </div>
+            restaurantId ? (
+              <RestaurantNoMatches />
+            ) : (
+              <div className="text-center py-12 border-2 border-dashed rounded-lg bg-muted/50">
+                <p className="text-muted-foreground">{t("reservationHistoryEmptyPastDetail")}</p>
+              </div>
+            )
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -161,6 +182,46 @@ export default function ReservationHistory() {
         open={isModalOpen}
         onOpenChange={setIsModalOpen}
       />
+    </div>
+  );
+}
+
+interface RestaurantFilterProps {
+  restaurants: BookedRestaurant[];
+  value: string | undefined;
+  onChange: (restaurantId: string | undefined) => void;
+}
+
+/** "All restaurants" + every booked restaurant; picking "All" clears the filter. */
+function RestaurantFilter({ restaurants, value, onChange }: RestaurantFilterProps) {
+  const { t } = useTranslation();
+  return (
+    <div className="mb-6">
+      <Select
+        value={value ?? ALL_RESTAURANTS}
+        onValueChange={(next) => onChange(next === ALL_RESTAURANTS ? undefined : next)}
+      >
+        <SelectTrigger className="w-full sm:w-64" aria-label={t("reservationHistoryFilterRestaurant")}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL_RESTAURANTS}>{t("reservationHistoryFilterAllRestaurants")}</SelectItem>
+          {restaurants.map((restaurant) => (
+            <SelectItem key={restaurant.id} value={restaurant.id}>
+              {restaurant.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function RestaurantNoMatches() {
+  const { t } = useTranslation();
+  return (
+    <div className="text-center py-12 border-2 border-dashed rounded-lg bg-muted/50">
+      <p className="text-muted-foreground">{t("reservationHistoryFilterNoMatches")}</p>
     </div>
   );
 }

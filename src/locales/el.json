@@ -82,6 +82,9 @@
   "reservationHistoryEmptyUpcomingDetail": "Δεν έχετε ενεργές κρατήσεις αυτή τη στιγμή. Εξερευνήστε εστιατόρια και κλείστε το επόμενο τραπέζι σας!",
   "reservationHistoryEmptyPastTitle": "Δεν υπάρχουν παλαιότερες κρατήσεις",
   "reservationHistoryEmptyPastDetail": "Δεν υπάρχει ακόμα ιστορικό κρατήσεων.",
+  "reservationHistoryFilterRestaurant": "Εστιατόριο",
+  "reservationHistoryFilterAllRestaurants": "Όλα τα εστιατόρια",
+  "reservationHistoryFilterNoMatches": "Καμία κράτηση σε αυτό το εστιατόριο.",
   "reservationUpdatedSnackbar": "Η κράτηση ενημερώθηκε.",
 
   "restaurantEditTitle": "Επεξεργασία εστιατορίου",

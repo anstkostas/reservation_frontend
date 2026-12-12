@@ -6,8 +6,11 @@
  * Covers: Upcoming-tab first-page failure keeps the page chrome; Retry calls the failing query's refetch.
  *   Refetch error (oracle: TODO.md issue "React: a failed background refetch hides a loaded table"): the
  *   loaded cards stay visible, an inline refresh note shows above them, and its Retry refetches the query.
+ *   Restaurant filter (oracle: reservation-list-filters plan D13 / Phase 4.3): hidden with 0 or 1 booked
+ *   restaurants, shown with 2; picking one passes its id to both tab queries; "All restaurants" clears it;
+ *   a filtered empty tab shows the no-matches line instead of the "no upcoming reservations" empty state.
  * Not yet covered: History-tab error (Radix renders only the active tab), loading view, tab counts,
- *   empty states, card click → modal.
+ *   unfiltered empty states, card click → modal.
  */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -16,11 +19,13 @@ import { vi } from "vitest";
 import { ReservationView } from "@/constants";
 import i18n from "@/lib/i18n";
 import ReservationHistory from "@/features/reservations/pages/ReservationHistory";
-import { useMyReservationsQuery } from "@/features/reservations/queries";
-import { createTestReservation } from "@/tests/fixtures/builders";
+import { useMyBookedRestaurantsQuery, useMyReservationsQuery } from "@/features/reservations/queries";
+import type { BookedRestaurant } from "@/types/api";
+import { createQuerySuccessResult, createTestReservation, createTestRestaurant } from "@/tests/fixtures/builders";
 
 vi.mock("@/features/reservations/queries", () => ({
   useMyReservationsQuery: vi.fn(),
+  useMyBookedRestaurantsQuery: vi.fn(),
 }));
 
 // The modal pulls in mutation hooks and a form; this page test only cares about the list area.
@@ -61,6 +66,17 @@ function mockUpcomingTabFailure(): ReturnType<typeof vi.fn> {
   return refetch;
 }
 
+/** Mocks the booked-restaurants list behind the restaurant filter. */
+function mockBookedRestaurants(restaurants: BookedRestaurant[]): void {
+  vi.mocked(useMyBookedRestaurantsQuery).mockReturnValue(createQuerySuccessResult(restaurants));
+}
+
+/** A `{ id, name }` pair taken from the typed restaurant builder. */
+function bookedRestaurant(id: string, name: string): BookedRestaurant {
+  const restaurant = createTestRestaurant({ id, name });
+  return { id: restaurant.id, name: restaurant.name };
+}
+
 function renderPage(): void {
   render(
     <MemoryRouter>
@@ -72,6 +88,7 @@ function renderPage(): void {
 describe("ReservationHistory first-page error", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockBookedRestaurants([]);
   });
 
   it("keeps the title and Book button visible and shows the error inside the tab", () => {
@@ -122,6 +139,7 @@ function mockUpcomingTabRefetchFailure(): ReturnType<typeof vi.fn> {
 describe("ReservationHistory refetch error with loaded cards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockBookedRestaurants([]);
   });
 
   it("keeps the loaded cards and shows the refresh note instead of the error view", () => {
@@ -143,5 +161,85 @@ describe("ReservationHistory refetch error with loaded cards", () => {
     await user.click(screen.getByRole("button", { name: i18n.t("errorRetry") }));
 
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ReservationHistory restaurant filter", () => {
+  const alpha = bookedRestaurant("restaurant-a", "Alpha");
+  const beta = bookedRestaurant("restaurant-b", "Beta");
+
+  beforeAll(() => {
+    // Radix Select uses pointer capture and scrollIntoView, which jsdom lacks.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => {};
+    Element.prototype.scrollIntoView ??= () => {};
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useMyReservationsQuery).mockReturnValue(emptyMyReservationsResult);
+  });
+
+  /** Opens the restaurant Select and picks the option with this visible name. */
+  async function pickRestaurant(user: ReturnType<typeof userEvent.setup>, optionName: string): Promise<void> {
+    await user.click(screen.getByRole("combobox", { name: i18n.t("reservationHistoryFilterRestaurant") }));
+    await user.click(await screen.findByRole("option", { name: optionName }));
+  }
+
+  it.each([
+    ["no", []],
+    ["one", [bookedRestaurant("restaurant-a", "Alpha")]],
+  ])("is hidden when the customer has booked %s restaurant(s)", (_label, restaurants) => {
+    mockBookedRestaurants(restaurants);
+    renderPage();
+
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("is shown with 'All restaurants' selected when the customer has booked two", () => {
+    mockBookedRestaurants([alpha, beta]);
+    renderPage();
+
+    const select = screen.getByRole("combobox", { name: i18n.t("reservationHistoryFilterRestaurant") });
+    expect(select).toHaveTextContent(i18n.t("reservationHistoryFilterAllRestaurants"));
+    expect(useMyReservationsQuery).toHaveBeenCalledWith(ReservationView.Upcoming, undefined);
+    expect(useMyReservationsQuery).toHaveBeenCalledWith(ReservationView.History, undefined);
+  });
+
+  it("passes the picked restaurant to both tab queries", async () => {
+    mockBookedRestaurants([alpha, beta]);
+    const user = userEvent.setup();
+    renderPage();
+
+    await pickRestaurant(user, "Beta");
+
+    expect(useMyReservationsQuery).toHaveBeenCalledWith(ReservationView.Upcoming, beta.id);
+    expect(useMyReservationsQuery).toHaveBeenCalledWith(ReservationView.History, beta.id);
+  });
+
+  it("clears the restaurant when 'All restaurants' is picked again", async () => {
+    mockBookedRestaurants([alpha, beta]);
+    const user = userEvent.setup();
+    renderPage();
+    await pickRestaurant(user, "Alpha");
+
+    await pickRestaurant(user, i18n.t("reservationHistoryFilterAllRestaurants"));
+
+    expect(vi.mocked(useMyReservationsQuery).mock.calls.slice(-2)).toEqual([
+      [ReservationView.Upcoming, undefined],
+      [ReservationView.History, undefined],
+    ]);
+  });
+
+  it("shows the no-matches line instead of the empty state when the filtered tab is empty", async () => {
+    mockBookedRestaurants([alpha, beta]);
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.getByText(i18n.t("reservationHistoryEmptyUpcomingTitle"))).toBeInTheDocument();
+
+    await pickRestaurant(user, "Alpha");
+
+    expect(screen.getByText(i18n.t("reservationHistoryFilterNoMatches"))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("reservationHistoryEmptyUpcomingTitle"))).not.toBeInTheDocument();
   });
 });

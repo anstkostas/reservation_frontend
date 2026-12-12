@@ -82,6 +82,9 @@
   "reservationHistoryEmptyUpcomingDetail": "You don't have any active bookings at the moment. Explore restaurants and book your next meal!",
   "reservationHistoryEmptyPastTitle": "No past reservations",
   "reservationHistoryEmptyPastDetail": "No reservation history yet.",
+  "reservationHistoryFilterRestaurant": "Restaurant",
+  "reservationHistoryFilterAllRestaurants": "All restaurants",
+  "reservationHistoryFilterNoMatches": "No reservations at this restaurant.",
   "reservationUpdatedSnackbar": "Reservation updated.",
 
   "restaurantEditTitle": "Edit restaurant",

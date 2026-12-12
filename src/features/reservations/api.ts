@@ -1,7 +1,7 @@
 import type { HistoryStatusFilter, ReservationView } from "@/constants";
 import { apiFetch } from "@/lib/fetch";
 import { toQueryString } from "@/lib/queryString";
-import type { ApiResponse, PaginatedResponse, Reservation, ReservationStatus } from "@/types/api";
+import type { ApiResponse, BookedRestaurant, PaginatedResponse, Reservation, ReservationStatus } from "@/types/api";
 
 /** Payload for creating a new reservation. */
 interface CreateReservationPayload {
@@ -15,9 +15,13 @@ interface UpdateReservationPayload {
   people?: number;
 }
 
-/** Params for one page of the customer's reservations. Omit `cursor` for the first page. */
+/**
+ * Params for one page of the customer's reservations. Omit `cursor` for the first page.
+ * `restaurantId` narrows the list to one restaurant; a restaurant never booked just returns 0 rows.
+ */
 export interface GetMyReservationsParams {
   view: ReservationView;
+  restaurantId?: string;
   cursor?: string;
   limit: number;
 }
@@ -42,16 +46,35 @@ export interface GetOwnerReservationsParams {
  *
  * Logic:
  * - Secure endpoint (requires cookie).
- * - The server filters by `view` (upcoming = active, soonest first; history = non-active, newest first).
+ * - The server filters by `view` (upcoming = active, soonest first; history = non-active, newest first)
+ *   and, when given, by `restaurantId`.
  * - Cursor-paginated: pass the previous page's `meta.nextCursor` as `cursor` (opaque — never parsed here).
  *
- * @param {GetMyReservationsParams} params - Tab, cursor (omit for the first page) and page size.
+ * @param {GetMyReservationsParams} params - Tab, optional restaurant, cursor (omit for the first page) and page size.
  * @returns {Promise<PaginatedResponse<Reservation>>} One page of reservations plus pagination meta.
  */
-export function getMyReservations({ view, cursor, limit }: GetMyReservationsParams): Promise<PaginatedResponse<Reservation>> {
+export function getMyReservations({
+  view,
+  restaurantId,
+  cursor,
+  limit,
+}: GetMyReservationsParams): Promise<PaginatedResponse<Reservation>> {
   return apiFetch<PaginatedResponse<Reservation>>(
-    `/reservations/my-reservations${toQueryString({ view, cursor, limit })}`
+    `/reservations/my-reservations${toQueryString({ view, restaurantId, cursor, limit })}`
   );
+}
+
+/**
+ * Fetches every restaurant the authenticated customer has ever booked (any status), sorted by name.
+ *
+ * Logic:
+ * - Customer-only endpoint. Feeds the restaurant filter on My Reservations.
+ * - Not paginated — the whole list comes in one response.
+ *
+ * @returns {Promise<ApiResponse<BookedRestaurant[]>>} The booked restaurants as `{ id, name }`.
+ */
+export function getMyBookedRestaurants(): Promise<ApiResponse<BookedRestaurant[]>> {
+  return apiFetch<ApiResponse<BookedRestaurant[]>>("/reservations/my-reservations/restaurants");
 }
 
 /**

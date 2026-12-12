@@ -12,13 +12,22 @@ import { PAGE_SIZE, ReservationView, type HistoryStatusFilter } from "@/constant
 import { getNextCursor, toPagedList } from "@/lib/pagedList";
 import {
   getMyReservations,
+  getMyBookedRestaurants,
   cancelReservation,
   updateReservation,
   createReservation,
   getOwnerReservations,
   resolveReservation,
 } from "./api";
-import type { ApiError, ApiResponse, PagedList, PaginatedResponse, Reservation, ReservationStatus } from "@/types/api";
+import type {
+  ApiError,
+  ApiResponse,
+  BookedRestaurant,
+  PagedList,
+  PaginatedResponse,
+  Reservation,
+  ReservationStatus,
+} from "@/types/api";
 
 /** Variables for updating a reservation — id plus the fields to change. */
 export interface UpdateReservationVariables {
@@ -53,25 +62,52 @@ export interface OwnerReservationsQueryParams {
 }
 
 /**
- * Infinite query for one tab of the logged-in customer's reservations.
+ * Infinite query for one tab of the logged-in customer's reservations, optionally narrowed to one restaurant.
  *
  * Logic:
- * - Query Key: `['my-reservations', view]` — one cache entry per tab. Customer mutations invalidate the
- *   `['my-reservations']` prefix, which refetches every tab (all loaded pages, in order).
- * - The server filters by `view` and sorts (upcoming soonest first, history newest first).
+ * - Query Key: `['my-reservations', view, restaurantId]` — one cache entry per tab and restaurant, so a
+ *   restaurant change starts from page 1. Customer mutations invalidate the `['my-reservations']` prefix,
+ *   which refetches every variant (all loaded pages, in order).
+ * - The server filters by `view` (and `restaurantId`) and sorts (upcoming soonest first, history newest first).
+ * - `placeholderData: keepPreviousData` keeps the previous restaurant's cards on screen while the new
+ *   selection loads, so the page doesn't drop back to its loading view on every pick.
  * - Each page requests `PAGE_SIZE.RESERVATIONS` items; the cursor is the last page's opaque `meta.nextCursor`.
  * - Selection: flattens all loaded pages into `{ items, total }`.
  *
  * @param {ReservationView} view - The tab to load.
+ * @param {string | undefined} restaurantId - Only this restaurant's reservations; `undefined` = all restaurants.
  * @returns {UseInfiniteQueryResult<PagedList<Reservation>, ApiError>} Loaded reservations, tab total and paging controls.
  */
-export function useMyReservationsQuery(view: ReservationView): UseInfiniteQueryResult<PagedList<Reservation>, ApiError> {
+export function useMyReservationsQuery(
+  view: ReservationView,
+  restaurantId?: string
+): UseInfiniteQueryResult<PagedList<Reservation>, ApiError> {
   return useInfiniteQuery<PaginatedResponse<Reservation>, ApiError, PagedList<Reservation>, readonly unknown[], string | null>({
-    queryKey: ["my-reservations", view],
-    queryFn: ({ pageParam }) => getMyReservations({ view, cursor: pageParam ?? undefined, limit: PAGE_SIZE.RESERVATIONS }),
+    queryKey: ["my-reservations", view, restaurantId],
+    queryFn: ({ pageParam }) =>
+      getMyReservations({ view, restaurantId, cursor: pageParam ?? undefined, limit: PAGE_SIZE.RESERVATIONS }),
     initialPageParam: null,
     getNextPageParam: getNextCursor,
     select: toPagedList,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Every restaurant the logged-in customer has booked (any status), for the My Reservations restaurant filter.
+ *
+ * Logic:
+ * - Query Key: `['my-reservations', 'restaurants']` — same prefix as the lists, so creating, updating or
+ *   canceling a reservation also refreshes this list (a first booking at a new restaurant adds it).
+ * - Selection: unwraps the envelope to the `{ id, name }[]` array (already sorted by name on the server).
+ *
+ * @returns {UseQueryResult<BookedRestaurant[], ApiError>} The customer's booked restaurants.
+ */
+export function useMyBookedRestaurantsQuery(): UseQueryResult<BookedRestaurant[], ApiError> {
+  return useQuery<ApiResponse<BookedRestaurant[]>, ApiError, BookedRestaurant[]>({
+    queryKey: ["my-reservations", "restaurants"],
+    queryFn: getMyBookedRestaurants,
+    select: (response) => response.data,
   });
 }
 

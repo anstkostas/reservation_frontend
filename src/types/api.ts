@@ -57,6 +57,12 @@ export interface Reservation {
   customer: Pick<User, "id" | "firstname" | "lastname" | "email"> | null;
 }
 
+/** A restaurant the customer has booked at least once (any status) — matches backend `BookedRestaurantOutput`. */
+export interface BookedRestaurant {
+  id: string;
+  name: string;
+}
+
 /**
  * Owner-facing ("private") restaurant shape — matches backend RestaurantPrivateOutput DTO.
  * Unlike the public `Restaurant`, this exposes `address` + `phone` and returns `description`
