@@ -5,13 +5,15 @@
  * view + limit 50 without a cursor, select → { items, total }, fetchNextPage sends the previous nextCursor and
  * appends in order, hasMore false → no next page, a failed next page keeps page 1 + isFetchNextPageError + the
  * ApiError, rejected api → isError with the same ApiError);
- * useOwnerReservationsQuery (same, key ['owner-reservations', view, search], search forwarded to the request
- * and kept on the next page, previous rows kept while a new search loads); useCancelReservationMutation (id
+ * useOwnerReservationsQuery (same, key ['owner-reservations', view, search, from, to, status], search forwarded
+ * to the request and kept on the next page, from / to / status forwarded, previous rows kept while a new search
+ * loads); useOwnerToResolveCountQuery (view=to-resolve + limit 1, data = meta.total, prefix key refreshed by a
+ * resolve); useCancelReservationMutation (id
  * forwarded, success invalidates every ['my-reservations', view] variant only, failure invalidates nothing);
  * useUpdateReservationMutation (id split from the body — full and partial update, same invalidation scope);
  * useCreateReservationMutation (restaurantId split from the body, same invalidation scope);
  * useResolveReservationMutation (completed and no-show forwarded unchanged, success invalidates every
- * ['owner-reservations', view, search] variant only, failure invalidates nothing).
+ * ['owner-reservations', …] list variant only, failure invalidates nothing).
  * Not yet covered: next-page failure (isFetchNextPageError) for useOwnerReservationsQuery — same shared
  * getNextCursor/toPagedList wiring as useMyReservationsQuery.
  * Possible expansions: staleTime/retry inherited from app/queryClient.ts (app config, not hook-level).
@@ -32,6 +34,7 @@ import {
   useCreateReservationMutation,
   useMyReservationsQuery,
   useOwnerReservationsQuery,
+  useOwnerToResolveCountQuery,
   useResolveReservationMutation,
   useUpdateReservationMutation,
 } from "@/features/reservations/queries";
@@ -62,7 +65,7 @@ const mockResolveReservation = vi.mocked(resolveReservation);
 
 // Plan contract (cursor-pagination-migration-plan.md §API contract / §Phase 2) is the oracle for the wire
 // values below: view is sent as "upcoming" | "history", the client always sends limit 50 for reservations,
-// keys are ['my-reservations', view] and ['owner-reservations', view, search].
+// keys are ['my-reservations', view] and ['owner-reservations', view, search, from, to, status] (filters plan Phase 3.1).
 const RESERVATION_PAGE_SIZE = 50;
 
 // Every tab/search variant a user can have cached — mutations must invalidate all of them via the prefix.
@@ -71,8 +74,8 @@ const MY_LIST_KEYS: QueryKey[] = [
   ["my-reservations", "history"],
 ];
 const OWNER_LIST_KEYS: QueryKey[] = [
-  ["owner-reservations", "upcoming", undefined],
-  ["owner-reservations", "history", "john"],
+  ["owner-reservations", "upcoming", undefined, undefined, undefined, undefined],
+  ["owner-reservations", "history", "john", "2026-12-03T22:00:00.000Z", "2026-12-10T22:00:00.000Z", "no-show"],
 ];
 const apiError: ApiError = { message: "Request failed" };
 
@@ -208,7 +211,7 @@ describe("useOwnerReservationsQuery", () => {
     ["with a search term", "john smi"],
     ["without a search term", undefined],
   ])(
-    "requests the first page %s and caches it under ['owner-reservations', view, search]",
+    "requests the first page %s and caches it under ['owner-reservations', view, search, from, to, status]",
     async (_label, search) => {
       const reservations = [createTestReservation({ customerId: "customer-2" })];
       mockGetOwnerReservations.mockResolvedValue(
@@ -232,10 +235,38 @@ describe("useOwnerReservationsQuery", () => {
       expect(
         queryClient
           .getQueryCache()
-          .find({ queryKey: ["owner-reservations", "upcoming", search], exact: true })
+          .find({ queryKey: ["owner-reservations", "upcoming", search, undefined, undefined, undefined], exact: true })
       ).toBeDefined();
     }
   );
+
+  it("forwards from / to / status and caches each filter combination under its own key", async () => {
+    // Oracle: reservation-list-filters plan Phase 3.1 — key ['owner-reservations', view, search, from, to, status].
+    mockGetOwnerReservations.mockResolvedValue(createPageResponse([], { nextCursor: null, hasMore: false, total: 0 }));
+    const from = "2026-12-03T22:00:00.000Z";
+    const to = "2026-12-10T22:00:00.000Z";
+
+    const { result } = renderHook(
+      () => useOwnerReservationsQuery({ view: ReservationView.History, search: undefined, from, to, status: "no-show" }),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockGetOwnerReservations.mock.calls[0]?.[0]).toEqual({
+      view: "history",
+      search: undefined,
+      from,
+      to,
+      status: "no-show",
+      cursor: undefined,
+      limit: RESERVATION_PAGE_SIZE,
+    });
+    expect(
+      queryClient
+        .getQueryCache()
+        .find({ queryKey: ["owner-reservations", "history", undefined, from, to, "no-show"], exact: true })
+    ).toBeDefined();
+  });
 
   it("fetches the next page with the previous nextCursor, keeping the same view and search", async () => {
     const firstPage = [createTestReservation({ id: "reservation-1" })];
@@ -311,6 +342,36 @@ describe("useOwnerReservationsQuery", () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBe(apiError);
     expect(result.current.data).toBeUndefined();
+  });
+});
+
+describe("useOwnerToResolveCountQuery", () => {
+  it("asks the to-resolve view for one row and returns its total, under the owner-reservations prefix", async () => {
+    // Oracle: reservation-list-filters plan D7 / Phase 3.1 — badge = total of view=to-resolve, no search.
+    mockGetOwnerReservations.mockResolvedValue(
+      createPageResponse([createTestReservation()], { nextCursor: "next", hasMore: true, total: 4 })
+    );
+
+    const { result } = renderHook(() => useOwnerToResolveCountQuery(), { wrapper: createQueryWrapper(queryClient) });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockGetOwnerReservations).toHaveBeenCalledWith({ view: "to-resolve", limit: 1 });
+    expect(result.current.data).toBe(4);
+    expect(
+      queryClient.getQueryCache().find({ queryKey: ["owner-reservations", "to-resolve-count"], exact: true })
+    ).toBeDefined();
+  });
+
+  it("is refreshed by a successful resolve (prefix invalidation)", async () => {
+    mockGetOwnerReservations.mockResolvedValue(createPageResponse([], { nextCursor: null, hasMore: false, total: 0 }));
+    mockResolveReservation.mockResolvedValue(createSuccessResponse(createTestReservation()));
+    renderHook(() => useOwnerToResolveCountQuery(), { wrapper: createQueryWrapper(queryClient) });
+    await waitFor(() => expect(mockGetOwnerReservations).toHaveBeenCalledTimes(1));
+
+    const { result } = renderHook(() => useResolveReservationMutation(), { wrapper: createQueryWrapper(queryClient) });
+    await act(() => result.current.mutateAsync({ id: "reservation-1", status: "completed" }));
+
+    await waitFor(() => expect(mockGetOwnerReservations).toHaveBeenCalledTimes(2));
   });
 });
 

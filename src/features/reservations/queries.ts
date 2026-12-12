@@ -2,11 +2,13 @@ import {
   keepPreviousData,
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
   type UseInfiniteQueryResult,
   type UseMutationResult,
+  type UseQueryResult,
 } from "@tanstack/react-query";
-import { PAGE_SIZE, type ReservationView } from "@/constants";
+import { PAGE_SIZE, ReservationView, type HistoryStatusFilter } from "@/constants";
 import { getNextCursor, toPagedList } from "@/lib/pagedList";
 import {
   getMyReservations,
@@ -38,10 +40,16 @@ export interface ResolveReservationVariables {
   status: ReservationStatus;
 }
 
-/** Params for the owner's reservation list — one query per tab, optionally narrowed by a search term. */
+/**
+ * Params for the owner's reservation list — one query per tab, optionally narrowed by a search term,
+ * a `from` (inclusive) / `to` (exclusive) ISO range and, in History, a status.
+ */
 export interface OwnerReservationsQueryParams {
   view: ReservationView;
   search: string | undefined;
+  from?: string;
+  to?: string;
+  status?: HistoryStatusFilter;
 }
 
 /**
@@ -132,32 +140,56 @@ export function useCreateReservationMutation(): UseMutationResult<
 }
 
 /**
- * Infinite query for one tab of the owner's bookings, optionally filtered by a customer search.
+ * Infinite query for one tab of the owner's bookings, optionally filtered by a customer search,
+ * a date range and (History) a status.
  *
  * Logic:
- * - Query Key: `['owner-reservations', view, search]` — one cache entry per tab and search term. The resolve
- *   mutation invalidates the `['owner-reservations']` prefix, which refetches every view/search variant.
- * - The server filters by `view` + `search` and sorts — the dashboard never filters or sorts locally.
- * - `placeholderData: keepPreviousData` keeps the previous search's rows on screen while a new search
- *   loads, so the table doesn't flash empty on every debounced keystroke.
+ * - Query Key: `['owner-reservations', view, search, from, to, status]` — one cache entry per filter combination,
+ *   so a filter change starts from page 1. The resolve mutation invalidates the `['owner-reservations']` prefix,
+ *   which refetches every variant.
+ * - The server filters and sorts — the dashboard never filters or sorts locally.
+ * - `placeholderData: keepPreviousData` keeps the previous filter's rows on screen while a new one
+ *   loads, so the table doesn't flash empty on every debounced keystroke or quick pick.
  * - Each page requests `PAGE_SIZE.RESERVATIONS` items; the cursor is the last page's opaque `meta.nextCursor`.
  * - Selection: flattens all loaded pages into `{ items, total }`.
  *
- * @param {OwnerReservationsQueryParams} params - The tab to load and the (already debounced, trimmed) search term.
+ * @param {OwnerReservationsQueryParams} params - The tab (view), the debounced search term and the optional range / status.
  * @returns {UseInfiniteQueryResult<PagedList<Reservation>, ApiError>} Loaded reservations, tab total and paging controls.
  */
 export function useOwnerReservationsQuery({
   view,
   search,
+  from,
+  to,
+  status,
 }: OwnerReservationsQueryParams): UseInfiniteQueryResult<PagedList<Reservation>, ApiError> {
   return useInfiniteQuery<PaginatedResponse<Reservation>, ApiError, PagedList<Reservation>, readonly unknown[], string | null>({
-    queryKey: ["owner-reservations", view, search],
+    queryKey: ["owner-reservations", view, search, from, to, status],
     queryFn: ({ pageParam }) =>
-      getOwnerReservations({ view, search, cursor: pageParam ?? undefined, limit: PAGE_SIZE.RESERVATIONS }),
+      getOwnerReservations({ view, search, from, to, status, cursor: pageParam ?? undefined, limit: PAGE_SIZE.RESERVATIONS }),
     initialPageParam: null,
     getNextPageParam: getNextCursor,
     select: toPagedList,
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Count of the owner's reservations that need resolving now (the server's `to-resolve` view), for the badge.
+ *
+ * Logic:
+ * - Query Key: `['owner-reservations', 'to-resolve-count']` — same prefix, so a resolve refreshes the badge.
+ * - Asks for one row and reads `meta.total`; no search, so the badge always counts everything.
+ * - Loaded on page load only: `refetchOnWindowFocus: false` and no polling (D7).
+ *
+ * @returns {UseQueryResult<number, ApiError>} The number of reservations waiting to be resolved.
+ */
+export function useOwnerToResolveCountQuery(): UseQueryResult<number, ApiError> {
+  return useQuery<PaginatedResponse<Reservation>, ApiError, number>({
+    queryKey: ["owner-reservations", "to-resolve-count"],
+    queryFn: () => getOwnerReservations({ view: ReservationView.ToResolve, limit: 1 }),
+    select: (page) => page.meta.total,
+    refetchOnWindowFocus: false,
   });
 }
 

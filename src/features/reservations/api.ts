@@ -1,4 +1,4 @@
-import type { ReservationView } from "@/constants";
+import type { HistoryStatusFilter, ReservationView } from "@/constants";
 import { apiFetch } from "@/lib/fetch";
 import { toQueryString } from "@/lib/queryString";
 import type { ApiResponse, PaginatedResponse, Reservation, ReservationStatus } from "@/types/api";
@@ -22,10 +22,17 @@ export interface GetMyReservationsParams {
   limit: number;
 }
 
-/** Params for one page of the owner's reservations. `search` is optional; omit `cursor` for the first page. */
+/**
+ * Params for one page of the owner's reservations. Every filter is optional; omit `cursor` for the first page.
+ * `from` (inclusive) / `to` (exclusive) are ISO instants and can't be combined with the to-resolve view;
+ * `status` is only valid with the history view (the server returns 400 otherwise).
+ */
 export interface GetOwnerReservationsParams {
   view: ReservationView;
   search?: string;
+  from?: string;
+  to?: string;
+  status?: HistoryStatusFilter;
   cursor?: string;
   limit: number;
 }
@@ -104,21 +111,25 @@ export function createReservation(restaurantId: string, data: CreateReservationP
  *
  * Logic:
  * - Owner-only endpoint. Used in the Owner Dashboard.
- * - The server filters by `view` and by `search` (every word must match the customer's
- *   first name, last name or email) and sorts — the client never filters or sorts.
+ * - The server filters by `view`, by `search` (every word must match the customer's
+ *   first name, last name or email), by the optional `from`/`to` range and history `status`,
+ *   and sorts — the client never filters or sorts.
  * - Cursor-paginated: pass the previous page's `meta.nextCursor` as `cursor` (opaque — never parsed here).
  *
- * @param {GetOwnerReservationsParams} params - Tab, optional search, cursor (omit for the first page) and page size.
+ * @param {GetOwnerReservationsParams} params - Tab, optional search / date range / status, cursor (omit for the first page) and page size.
  * @returns {Promise<PaginatedResponse<Reservation>>} One page of reservations plus pagination meta.
  */
 export function getOwnerReservations({
   view,
   search,
+  from,
+  to,
+  status,
   cursor,
   limit,
 }: GetOwnerReservationsParams): Promise<PaginatedResponse<Reservation>> {
   return apiFetch<PaginatedResponse<Reservation>>(
-    `/reservations/owner-reservations${toQueryString({ view, search, cursor, limit })}`
+    `/reservations/owner-reservations${toQueryString({ view, search, from, to, status, cursor, limit })}`
   );
 }
 

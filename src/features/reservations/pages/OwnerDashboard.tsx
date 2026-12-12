@@ -1,12 +1,20 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Search, CalendarDays, History } from "lucide-react";
+import { Search, CalendarDays, History, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
-import { ReservationView, SEARCH_MAX_LENGTH } from "@/constants";
+import { OWNER_TAB, SEARCH_MAX_LENGTH, type OwnerTab } from "@/constants";
 import { InfiniteScrollControls } from "@/components/InfiniteScrollSentinel";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
-import { useOwnerReservationsQuery, useResolveReservationMutation } from "@/features/reservations/queries";
+import {
+  useOwnerReservationsQuery,
+  useOwnerToResolveCountQuery,
+  useResolveReservationMutation,
+} from "@/features/reservations/queries";
+import { countActiveFilters, useOwnerFilters } from "@/features/reservations/useOwnerFilters";
+import { OwnerFilterBar } from "@/features/reservations/components/OwnerFilterBar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -30,6 +38,10 @@ const SEARCH_DEBOUNCE_MS = 300;
  * - Search: the trimmed input is debounced, then sent as `search` to both tabs (every word must match the
  *   customer's first name, last name or email). Previous rows stay visible while a new search loads.
  * - Tab counts come from each query's `total`, not from the number of loaded rows.
+ * - Filters (useOwnerFilters): each tab keeps its own date range / quick pick (History also a status); the active
+ *   tab's choice lives in the URL. Upcoming's "Needs resolving" switches it to the server's to-resolve view.
+ *   A badge on the Upcoming tab shows how many reservations need resolving (loaded once per page load).
+ * - Empty: with a filter or search active, 0 rows shows "no matches" + Clear instead of the empty tables.
  * - Actions: Allows marking reservations as 'completed' or 'no-show' — only inside the 24h resolve window
  *   after scheduledAt (getResolveWindow); older active rows show "Auto-completing" until the server job runs.
  * - Errors: a failure with no rows loaded shows inside the failing tab with a Retry button; header, search
@@ -42,8 +54,10 @@ export default function OwnerDashboard() {
   const debouncedSearch = useDebouncedValue(searchTerm.trim(), SEARCH_DEBOUNCE_MS);
   // Blank search → undefined, so the param is left out of the request.
   const search = debouncedSearch || undefined;
-  const activeQuery = useOwnerReservationsQuery({ view: ReservationView.Upcoming, search });
-  const historyQuery = useOwnerReservationsQuery({ view: ReservationView.History, search });
+  const { activeTab, setActiveTab, filters, setTabFilter, queryParams } = useOwnerFilters();
+  const activeQuery = useOwnerReservationsQuery({ ...queryParams[OWNER_TAB.UPCOMING], search });
+  const historyQuery = useOwnerReservationsQuery({ ...queryParams[OWNER_TAB.HISTORY], search });
+  const toResolveCount = useOwnerToResolveCountQuery().data ?? 0;
   const resolveMutation = useResolveReservationMutation();
 
   const handleResolve = (id: string, status: ReservationStatus) => {
@@ -55,12 +69,36 @@ export default function OwnerDashboard() {
     });
   };
 
-  function renderTable(query: UseInfiniteQueryResult<PagedList<Reservation>, ApiError>, showActions: boolean) {
+  function renderTable(
+    query: UseInfiniteQueryResult<PagedList<Reservation>, ApiError>,
+    tab: OwnerTab,
+    showActions: boolean
+  ) {
     // Replace the table only when there are no rows to show. A refetch that fails while rows exist
     // (isRefetchError) keeps them with a note; a failed *next* page keeps them with a footer retry.
     if (query.isLoadingError) {
       return (
         <TabLoadError error={query.error} onRetry={() => void query.refetch()} isRetrying={query.isFetching} />
+      );
+    }
+
+    const isNarrowed = countActiveFilters(filters[tab]) > 0 || Boolean(search);
+    if (query.data && query.data.items.length === 0 && isNarrowed) {
+      return (
+        <div className="flex flex-col items-center gap-3 py-10 text-center text-muted-foreground">
+          <p>{t("ownerFilterNoMatches")}</p>
+          {/* clears the search too: with only a search active, clearing the tab filter alone would change nothing */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setTabFilter(tab, {});
+              setSearchTerm("");
+            }}
+          >
+            {t("ownerFilterClear")}
+          </Button>
+        </div>
       );
     }
 
@@ -132,16 +170,27 @@ export default function OwnerDashboard() {
         </div>
       </div>
 
-      <Tabs defaultValue="active" className="w-full">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value === OWNER_TAB.HISTORY ? OWNER_TAB.HISTORY : OWNER_TAB.UPCOMING)}
+        className="w-full"
+      >
         <TabsList className="grid w-full max-w-100 grid-cols-2 mb-8">
-          <TabsTrigger value="active" className="cursor-pointer">
+          <TabsTrigger value={OWNER_TAB.UPCOMING} className="cursor-pointer">
             <CalendarDays className="mr-2 h-4 w-4" />
             {/* No data yet (loading or failed) → no count: "(0)" would claim there are none. */}
             {activeQuery.data
               ? t("ownerDashboardTabActive", { count: activeQuery.data.total })
               : t("ownerDashboardTabActiveNoCount")}
+            {/* display only — a button inside the tab trigger would be invalid nesting; the quick pick applies it */}
+            {toResolveCount > 0 && (
+              <Badge variant="destructive" className="ml-2 gap-1 px-1.5 py-0">
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                {t("ownerFilterToResolveBadge", { count: toResolveCount })}
+              </Badge>
+            )}
           </TabsTrigger>
-          <TabsTrigger value="history" className="cursor-pointer">
+          <TabsTrigger value={OWNER_TAB.HISTORY} className="cursor-pointer">
             <History className="mr-2 h-4 w-4" />
             {historyQuery.data
               ? t("ownerDashboardTabHistory", { count: historyQuery.data.total })
@@ -149,23 +198,35 @@ export default function OwnerDashboard() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="active">
+        <TabsContent value={OWNER_TAB.UPCOMING}>
+          <OwnerFilterBar
+            tab={OWNER_TAB.UPCOMING}
+            filter={filters[OWNER_TAB.UPCOMING]}
+            onChange={(filter) => setTabFilter(OWNER_TAB.UPCOMING, filter)}
+            toResolveCount={toResolveCount}
+          />
           <Card>
             <CardHeader>
               <CardTitle>{t("ownerDashboardCardActiveTitle")}</CardTitle>
               <CardDescription>{t("ownerDashboardCardActiveSubtitle")}</CardDescription>
             </CardHeader>
-            <CardContent>{renderTable(activeQuery, true)}</CardContent>
+            <CardContent>{renderTable(activeQuery, OWNER_TAB.UPCOMING, true)}</CardContent>
           </Card>
         </TabsContent>
 
-        <TabsContent value="history">
+        <TabsContent value={OWNER_TAB.HISTORY}>
+          <OwnerFilterBar
+            tab={OWNER_TAB.HISTORY}
+            filter={filters[OWNER_TAB.HISTORY]}
+            onChange={(filter) => setTabFilter(OWNER_TAB.HISTORY, filter)}
+            toResolveCount={toResolveCount}
+          />
           <Card>
             <CardHeader>
               <CardTitle>{t("ownerDashboardCardHistoryTitle")}</CardTitle>
               <CardDescription>{t("ownerDashboardCardHistorySubtitle")}</CardDescription>
             </CardHeader>
-            <CardContent>{renderTable(historyQuery, false)}</CardContent>
+            <CardContent>{renderTable(historyQuery, OWNER_TAB.HISTORY, false)}</CardContent>
           </Card>
         </TabsContent>
       </Tabs>
