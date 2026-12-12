@@ -234,6 +234,7 @@
   "ownerFilterLast7Days": "Last 7 days",
   "ownerFilterLast30Days": "Last 30 days",
   "ownerFilterDateRange": "Date range",
+  "ownerFilterApply": "Apply",
   "ownerFilterStatus": "Status",
   "ownerFilterStatusAll": "All",
   "ownerFilterClear": "Clear filters",

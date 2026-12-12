@@ -13,58 +13,95 @@ interface DateRangePickerProps {
   fromDay: Date | undefined;
   toDay: Date | undefined;
   isSelected: boolean;
-  onSelect: (range: DateRange | undefined) => void;
+  /** Called only when the owner presses Apply, with the range picked in the calendar. */
+  onSelect: (range: DateRange) => void;
   /** true → the button expands the calendar in place (phone/tablet sheet); false → opens it in a popover (desktop row). */
   inline: boolean;
 }
 
 /**
  * The owner's day-range picker (D14): Monday-first, Greek month/day names when the UI is Greek.
- * The button shows the chosen range once one is picked; the calendar stays hidden until the button is pressed.
+ * The button shows the applied range once one is picked; the calendar stays hidden until the button is pressed.
+ *
+ * Logic:
+ * - Day clicks only change a local draft; Apply sends it (one fetch for the whole range), Cancel or closing
+ *   the calendar discards it. Without the draft, the first click of a range would already fetch.
+ * - Opening the calendar starts the draft from the applied range, so a reopen shows what is in effect.
  */
 export function DateRangePicker({ fromDay, toDay, isSelected, onSelect, inline }: DateRangePickerProps) {
   const { t, i18n } = useTranslation();
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [draft, setDraft] = useState<DateRange | undefined>(undefined);
   // react-day-picker v10 ships its own locale objects (date-fns locales + calendar labels); they also work with date-fns format
   const locale = i18n.language.startsWith("el") ? el : enUS;
 
+  const handleOpenChange = (open: boolean) => {
+    if (open) setDraft(fromDay ? { from: fromDay, to: toDay } : undefined);
+    setIsCalendarOpen(open);
+  };
+
+  const handleApply = () => {
+    if (!draft?.from) return;
+    onSelect(draft);
+    setIsCalendarOpen(false);
+  };
+
   const label = getRangeLabel(fromDay, toDay, locale) ?? t("ownerFilterDateRange");
   const calendar = (
-    <Calendar
-      mode="range"
-      weekStartsOn={1}
-      locale={locale}
-      selected={{ from: fromDay, to: toDay }}
-      onSelect={onSelect}
-      defaultMonth={fromDay}
-    />
+    // w-fit: the panel is as wide as the calendar, so Cancel/Apply end at its edge instead of the sheet's
+    <div className="w-fit">
+      <Calendar
+        mode="range"
+        weekStartsOn={1}
+        locale={locale}
+        selected={draft}
+        onSelect={setDraft}
+        defaultMonth={fromDay}
+      />
+      <div className="flex justify-end gap-2 border-t p-3">
+        <Button variant="ghost" size="sm" onClick={() => setIsCalendarOpen(false)}>
+          {t("cancelButton")}
+        </Button>
+        {/* nothing to apply until a first day is picked */}
+        <Button size="sm" disabled={!draft?.from} onClick={handleApply}>
+          {t("ownerFilterApply")}
+        </Button>
+      </div>
+    </div>
   );
   const triggerProps = {
     variant: isSelected ? ("default" as const) : ("outline" as const),
     size: "sm" as const,
     "aria-pressed": isSelected,
+    // Fixed width: the label changes length ("Date range" ↔ "28 Dec – 3 Jan"), and a resizing trigger moves
+    // the calendar anchored to it. w-48 fits the longest label (Greek "Εύρος ημερομηνιών") plus the icon.
+    // In the phone sheet (inline) the controls are full width below sm, like the other buttons there.
+    className: inline ? "w-full sm:w-48" : "w-48",
   };
+  const triggerContent = (
+    <>
+      <CalendarDays className="mr-1 h-4 w-4" />
+      <span className="truncate">{label}</span>
+    </>
+  );
 
   if (inline) {
     return (
       <>
-        <Button {...triggerProps} aria-expanded={isCalendarOpen} onClick={() => setIsCalendarOpen((open) => !open)}>
-          <CalendarDays className="mr-1 h-4 w-4" />
-          {label}
+        <Button {...triggerProps} aria-expanded={isCalendarOpen} onClick={() => handleOpenChange(!isCalendarOpen)}>
+          {triggerContent}
         </Button>
-        {/* basis-full: the calendar takes its own line under the buttons instead of squeezing into the row */}
-        {isCalendarOpen && <div className="basis-full">{calendar}</div>}
+        {/* Phone (column): centered right under the button. From sm (wrapping row): order-last + basis-full move
+            it to its own line after Status / Clear, so those stay next to the button instead of below a tall row. */}
+        {isCalendarOpen && <div className="self-center sm:order-last sm:basis-full sm:self-start">{calendar}</div>}
       </>
     );
   }
 
   return (
-    <Popover>
+    <Popover open={isCalendarOpen} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <Button {...triggerProps}>
-          <CalendarDays className="mr-1 h-4 w-4" />
-          {label}
-        </Button>
+        <Button {...triggerProps}>{triggerContent}</Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         {calendar}

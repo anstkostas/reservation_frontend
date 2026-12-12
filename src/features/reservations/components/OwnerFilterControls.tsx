@@ -62,12 +62,11 @@ export function OwnerFilterControls({ tab, filter, onChange, toResolveCount, lay
     onChange({ status: filter.status, preset: filter.preset === preset ? undefined : preset });
   };
 
-  const handleCustomRange = (range: DateRange | undefined) => {
-    if (!range?.from) {
-      onChange({ status: filter.status });
-      return;
-    }
-    // the first click gives only `from`: treat it as a one-day range until the second click
+  // Called only by the picker's Apply, which needs a first day; the guard just narrows react-day-picker's
+  // optional `from`. Removing a range is the Clear button's job.
+  const handleCustomRange = (range: DateRange) => {
+    if (!range.from) return;
+    // Apply after a single day click gives only `from`: that is a one-day range
     onChange({
       status: filter.status,
       preset: DATE_PRESET.CUSTOM,
@@ -89,26 +88,30 @@ export function OwnerFilterControls({ tab, filter, onChange, toResolveCount, lay
         layout === "row" ? "flex-wrap items-center" : "flex-col items-stretch sm:flex-row sm:flex-wrap sm:items-start"
       )}
     >
-      {presets.map((preset) => {
-        const isSelected = filter.preset === preset;
-        const showCount = preset === DATE_PRESET.TO_RESOLVE && toResolveCount > 0;
-        return (
-          <Button
-            key={preset}
-            variant={isSelected ? "default" : "outline"}
-            size="sm"
-            aria-pressed={isSelected}
-            onClick={() => handlePreset(preset)}
-          >
-            {t(PRESET_LABEL_KEYS[preset])}
-            {showCount && (
-              <Badge variant="destructive" className="ml-1 px-1.5 py-0">
-                {toResolveCount}
-              </Badge>
-            )}
-          </Button>
-        );
-      })}
+      {/* `contents`: the quick picks stay direct items of the row / phone column. In the sheet from sm they get
+          their own full-width row, so Date range, Status and Clear start together on the line below. */}
+      <div className={cn("contents", layout === "stacked" && "sm:flex sm:basis-full sm:flex-wrap sm:gap-2")}>
+        {presets.map((preset) => {
+          const isSelected = filter.preset === preset;
+          const showCount = preset === DATE_PRESET.TO_RESOLVE && toResolveCount > 0;
+          return (
+            <Button
+              key={preset}
+              variant={isSelected ? "default" : "outline"}
+              size="sm"
+              aria-pressed={isSelected}
+              onClick={() => handlePreset(preset)}
+            >
+              {t(PRESET_LABEL_KEYS[preset])}
+              {showCount && (
+                <Badge variant="destructive" className="ml-1 px-1.5 py-0">
+                  {toResolveCount}
+                </Badge>
+              )}
+            </Button>
+          );
+        })}
+      </div>
 
       <DateRangePicker
         fromDay={filter.preset === DATE_PRESET.CUSTOM ? filter.customFromDay : undefined}
