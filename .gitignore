@@ -18,6 +18,7 @@ dist-ssr
 *.local
 coverage
 test-results
+.vitest
 
 # Editor directories and files
 .vscode/*
