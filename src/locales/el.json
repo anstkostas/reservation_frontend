@@ -105,7 +105,6 @@
   "validatorRestaurantAddressRequired": "Η διεύθυνση είναι υποχρεωτική",
   "validatorRestaurantAddressTooLong": "Η διεύθυνση δεν μπορεί να υπερβαίνει τους 255 χαρακτήρες",
   "validatorRestaurantPhoneRequired": "Το τηλέφωνο είναι υποχρεωτικό",
-  "validatorRestaurantPhoneTooLong": "Το τηλέφωνο δεν μπορεί να υπερβαίνει τους 30 χαρακτήρες",
   "validatorRestaurantCapacityInvalid": "Εισάγετε έγκυρο αριθμό",
   "validatorRestaurantCapacityInteger": "Η χωρητικότητα πρέπει να είναι ακέραιος αριθμός",
   "validatorRestaurantCapacityTooLow": "Η χωρητικότητα πρέπει να είναι τουλάχιστον 1",
