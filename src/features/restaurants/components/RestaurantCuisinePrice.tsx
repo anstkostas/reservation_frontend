@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { PRICE_LEVEL_MAX, TAG_CATEGORIES } from "@/constants";
 import { getTagLabel } from "@/features/restaurants/tagLabels";
@@ -14,8 +15,9 @@ interface Props {
  * data for it, and nothing is rendered when it has neither.
  *
  * @param {Props} props - The restaurant, plus classes for the line.
+ * @returns {JSX.Element | null} The line, or null when there is neither cuisine nor price.
  */
-export function RestaurantCuisinePrice({ restaurant, className }: Props) {
+export function RestaurantCuisinePrice({ restaurant, className }: Props): JSX.Element | null {
   const { t } = useTranslation();
   const cuisine = restaurant.tags
     .filter((tag) => tag.category === TAG_CATEGORIES.CUISINE)
