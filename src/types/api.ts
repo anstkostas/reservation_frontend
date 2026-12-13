@@ -1,4 +1,5 @@
 import { Role } from "@/constants";
+import type { TagCategory } from "@/constants";
 
 /** A single field-level validation error — mirrors `ValidationDetail` from the backend. */
 export interface ApiErrorDetail {
@@ -26,6 +27,12 @@ export interface User {
   role: Role;
 }
 
+/** A tag on a restaurant — the API sends the key; the label lives in the locale files under `tags.<key>`. */
+export interface RestaurantTag {
+  key: string;
+  category: TagCategory;
+}
+
 /** Restaurant shape returned by the API — matches backend RestaurantOutput DTO. */
 export interface Restaurant {
   id: string;
@@ -37,6 +44,10 @@ export interface Restaurant {
   logoUrl: string;
   coverImageUrl: string;
   ownerId: string | null;
+  /** 1–4, shown as €–€€€€. */
+  priceLevel: number | null;
+  website: string | null;
+  tags: RestaurantTag[];
 }
 
 /**

@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { Restaurant } from "@/types/api";
 import { useTranslation } from "react-i18next";
+import { RestaurantCuisinePrice } from "./RestaurantCuisinePrice";
 
 interface Props {
   restaurant: Restaurant;
@@ -30,6 +31,7 @@ export function RestaurantCard({ restaurant }: Props) {
       )}
       <CardHeader>
         <CardTitle>{restaurant.name}</CardTitle>
+        <RestaurantCuisinePrice restaurant={restaurant} className="text-sm font-medium" />
         <CardDescription>{restaurant.description}</CardDescription>
       </CardHeader>
       <CardContent>

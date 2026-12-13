@@ -12,3 +12,5 @@ export {
   RESOLVE_WINDOW,
 } from "./reservation";
 export type { ResolveWindow } from "./reservation";
+export { PRICE_LEVEL_MAX, TAG_CATEGORIES } from "./restaurant";
+export type { TagCategory } from "./restaurant";

@@ -70,6 +70,8 @@
   "restaurantDetailLoading": "Loading restaurant details...",
   "restaurantDetailError": "Error loading restaurant: {{message}}",
   "restaurantDetailOwnerBookingError": "You cannot book a table as an owner",
+  "restaurantDetailWebsite": "Website",
+  "restaurantPriceLevelLabel": "Price level {{level}} of {{max}}",
 
   "reservationHistoryTitle": "My Reservations",
   "reservationHistorySubtitle": "View and manage your dining bookings.",
@@ -256,6 +258,26 @@
   "languageSelectorEnglish": "English",
   "languageSelectorGreek": "Greek",
   "languageSelectorLabel": "Language selector",
+
+  "tags": {
+    "greek": "Greek",
+    "seafood": "Seafood",
+    "italian": "Italian",
+    "grill": "Grill",
+    "asian": "Asian",
+    "vegetarian": "Vegetarian",
+    "modern": "Modern",
+    "deli": "Deli",
+    "sea_view": "Sea view",
+    "outdoor_seating": "Outdoor seating",
+    "family_friendly": "Family-friendly",
+    "romantic": "Romantic",
+    "live_music": "Live music",
+    "parking": "Parking",
+    "wheelchair_access": "Wheelchair access",
+    "card_payment": "Card payment",
+    "pet_friendly": "Pet-friendly"
+  },
 
   "errors": {
     "AUTH_INVALID_CREDENTIALS": "Invalid email or password",
