@@ -56,6 +56,9 @@ export function createTestRestaurant(overrides: Partial<Restaurant> = {}): Resta
     logoUrl: "/logo.png",
     coverImageUrl: "/cover.png",
     ownerId: null,
+    priceLevel: null,
+    website: null,
+    tags: [],
     ...overrides,
   };
 }

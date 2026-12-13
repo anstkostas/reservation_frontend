@@ -70,6 +70,8 @@
   "restaurantDetailLoading": "Φόρτωση λεπτομερειών εστιατορίου...",
   "restaurantDetailError": "Σφάλμα φόρτωσης εστιατορίου: {{message}}",
   "restaurantDetailOwnerBookingError": "Δεν μπορείτε να κάνετε κράτηση ως ιδιοκτήτης",
+  "restaurantDetailWebsite": "Ιστοσελίδα",
+  "restaurantPriceLevelLabel": "Επίπεδο τιμών {{level}} από {{max}}",
 
   "reservationHistoryTitle": "Οι Κρατήσεις μου",
   "reservationHistorySubtitle": "Δείτε και διαχειριστείτε τις κρατήσεις σας.",
@@ -256,6 +258,26 @@
   "languageSelectorEnglish": "Αγγλικά",
   "languageSelectorGreek": "Ελληνικά",
   "languageSelectorLabel": "Επιλογή γλώσσας",
+
+  "tags": {
+    "greek": "Ελληνική",
+    "seafood": "Θαλασσινά",
+    "italian": "Ιταλική",
+    "grill": "Ψητά",
+    "asian": "Ασιατική",
+    "vegetarian": "Χορτοφαγική",
+    "modern": "Μοντέρνα",
+    "deli": "Ντελικατέσεν",
+    "sea_view": "Θέα στη θάλασσα",
+    "outdoor_seating": "Εξωτερικός χώρος",
+    "family_friendly": "Κατάλληλο για οικογένειες",
+    "romantic": "Ρομαντικό",
+    "live_music": "Ζωντανή μουσική",
+    "parking": "Πάρκινγκ",
+    "wheelchair_access": "Πρόσβαση με αμαξίδιο",
+    "card_payment": "Πληρωμή με κάρτα",
+    "pet_friendly": "Φιλικό προς κατοικίδια"
+  },
 
   "errors": {
     "AUTH_INVALID_CREDENTIALS": "Λάθος email ή κωδικός πρόσβασης",
